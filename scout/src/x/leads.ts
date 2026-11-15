@@ -8,7 +8,7 @@ export interface XProviders {
   search(query: string, cursor: string): Promise<{ tweets: Tweet[]; nextCursor: string | null }>;
 }
 
-export type XOptions = { hours?: number; pages?: number; now?: Date; queries?: string[] };
+export type XOptions = { hours?: number; pages?: number; now?: Date; queries?: string[]; /** false: leave recording to the caller, who merges other sources first. */ record?: boolean };
 
 export type XResult = {
   /** Every tweet retrieved, kept so the filter can be re-run without new searches (`--from`). */
@@ -121,7 +121,7 @@ export async function runXLeads(providers: XProviders, store: XLeadStore, option
     }
   }
   const { leads, dropped } = leadsFromTweets([...tweets.values()], now, hours);
-  return { raw: [...tweets.values()], leads, fresh: leads.filter((lead) => store.record(lead, now)), tweets: tweets.size, requests, dropped, failures };
+  return { raw: [...tweets.values()], leads, fresh: options.record === false ? [] : leads.filter((lead) => store.record(lead, now)), tweets: tweets.size, requests, dropped, failures };
 }
 
 export function formatLead(lead: Lead, index: number) {
