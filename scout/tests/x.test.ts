@@ -111,13 +111,18 @@ const by = (userName: string, name: string, bio: string, text = "Potterly shippe
   tweet(text, { userName, name, profile_bio: { description: bio }, ...extra });
 
 test("an account is tied to a funded company only on evidence", () => {
-  expect(judgeAccount(kiln, by("potterly", "Potterly", "Tools for potters."))).toMatchObject({ kind: "company", handle: "potterly" });
+  expect(judgeAccount(kiln, by("potterly", "Potterly", "Tools for potters. potterly.dev"))).toMatchObject({ kind: "company", handle: "potterly" });
+  // Several unrelated accounts usually share a company's name; without the website it proves nothing.
+  expect(judgeAccount(kiln, by("potterly_fan", "Potterly", "Anime and games."))).toBeNull();
   expect(judgeAccount(kiln, by("asharao", "Asha Rao", "Co-founder @potterly. Potter."))).toMatchObject({ kind: "founder" });
   // A named founder with a silent bio still counts when their own post is about the company.
   expect(judgeAccount(kiln, by("ravi", "Ravi Menon", "Dad. Runner.", "We just raised our seed round at Potterly"))).toMatchObject({ kind: "founder" });
   expect(judgeAccount(kiln, by("ravi", "Ravi Menon", "Dad. Runner.", "Nice weather in Pune"))).toBeNull();
-  expect(judgeAccount(kiln, by("dev1", "Tara Singh", "Engineer at Potterly"))).toMatchObject({ kind: "team" });
-  expect(judgeAccount(kiln, by("cofounder2", "Dev Patel", "Co-founder & CTO, Potterly"))).toMatchObject({ kind: "founder" });
+  expect(judgeAccount(kiln, by("dev1", "Tara Singh", "Engineer at Potterly | Bengaluru"))).toMatchObject({ kind: "team" });
+  expect(judgeAccount(kiln, by("dev2", "Tara Singh", "Engineer at Potterly", "hi", { location: "Lisbon" }))).toBeNull();
+  expect(judgeAccount(kiln, by("dev3", "Tara Singh", "Building @potterly", "hi"), ["potterly"])).toMatchObject({ kind: "team" });
+  expect(judgeAccount(kiln, by("host", "Al Gold", "Journalist. used to host @potterly."), ["potterly"])).toBeNull();
+  expect(judgeAccount(kiln, by("cofounder2", "Dev Patel", "Co-founder & CTO, Potterly. IIT Bombay."))).toMatchObject({ kind: "founder" });
   expect(judgeAccount(kiln, by("fan", "Pottery Fan", "I love pottery"))).toBeNull();
   expect(judgeAccount(kiln, by("kilnjobs", "Potterly Jobs", "Jobs at Potterly"))).toBeNull();
 });
@@ -152,7 +157,7 @@ test("funded companies' accounts are looked up once, then their posts are read f
           by("stranger", "Someone Else", "", "We are hiring an engineer"),
         ] };
       }
-      return { nextCursor: null, tweets: [by("potterly", "Potterly", "Tools for potters."), by("asharao", "Asha Rao", "Co-founder @potterly"), by("fan", "Pottery Fan", "I love pottery")] };
+      return { nextCursor: null, tweets: [by("potterly", "Potterly", "Tools for potters. potterly.dev"), by("asharao", "Asha Rao", "Co-founder @potterly"), by("fan", "Pottery Fan", "I love pottery")] };
     },
   };
   const store = new XAccountStore(":memory:");
