@@ -194,7 +194,9 @@ function buildLead(tweet: Tweet, now: Date, poster: PosterKind, company: string 
   };
 }
 
-const KNOWN_HIRING = /\bhiring\b|\blooking (?:for|to hire)\b|\bjoin (?:us|our|my)\b|\bopen (?:roles?|positions?)\b|\bwe need an?\b|\bapply\b|\bcareers?\b|\binternships?\b|\bcome (?:work|build) with\b|\brecruiting\b|\bopenings?\b/i;
+const KNOWN_HIRING = /\bhiring\b|\blooking (?:for|to hire) (?:an?|someone|people|folks|our|\d)\b|\bjoin (?:us|our team|my team)\b|\bopen (?:roles?|positions?)\b|\bwe need an?\b|\bapply (?:here|now|at|via|by)\b|\bcareers? page\b|\binternships?\b|\bcome (?:work|build) with\b|\brecruiting\b|\bjob openings?\b/i;
+/** A team member's feed is mostly their own chatter, so only plain hiring words count there. */
+const TEAM_HIRING = /\bhiring\b|\bjoin (?:us|our team)\b|\bopen (?:roles?|positions?)\b|\bjob openings?\b|\bwe(?:['’]re| are) looking for\b/i;
 
 /**
  * A post from an account already tied to a company (its own page, a founder, a team member).
@@ -206,7 +208,7 @@ export function classifyKnown(tweet: Tweet, now: Date, poster: "founder" | "team
   const url = tweet.url ?? tweet.twitterUrl ?? "";
   if (!tweet.id || !tweet.author?.userName || !url.startsWith("https://") || !Number.isFinite(posted)) return { dropped: "incomplete tweet" };
   if ((now.getTime() - posted) / 3_600_000 > hours) return { dropped: "too old" };
-  if (!KNOWN_HIRING.test(text) || NOT_AN_OPENING.test(text) || SEEKER.test(text)) return { dropped: "not about hiring" };
+  if (!(poster === "founder" ? KNOWN_HIRING : TEAM_HIRING).test(text) || NOT_AN_OPENING.test(text) || SEEKER.test(text)) return { dropped: "not about hiring" };
   const careersLink = (tweet.entities?.urls ?? []).some((u) => /career|jobs?\b|hiring|apply|keka|lever\.co|greenhouse|ashbyhq|wellfound|forms?\b|typeform|notion/i.test(u.expanded_url ?? ""));
   if (!ROLE_WORD.test(text) && !careersLink) return { dropped: "no role named" };
   const lead = buildLead(tweet, now, poster, company, readRole(text));

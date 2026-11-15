@@ -127,3 +127,9 @@ and texts back dossiers and outreach drafts. Nothing is ever sent to employers.
 - Known limits: account lookup only sees accounts that posted about the company recently; job-board accounts that
   relay real startup openings are dropped on purpose; the labelled sample is not kept in the repo because it
   contains people's posts.
+
+- Live result of the joined run (15 Nov): X accounts proven for 16 of 38 funded companies (27 accounts, after
+  dropping 18 name-only matches from the first attempt). Their 97 posts from the last 7 days were audited by hand:
+  none was an opening. One founder's post referred to "my hiring post on LinkedIn yesterday", so these companies
+  announce openings on LinkedIn, not X. The keyword search gave 26 leads from other Indian startups in the same run.
+- Founder accounts are found only when they recently posted about the company; 22 companies have no proven account.

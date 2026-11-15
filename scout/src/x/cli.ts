@@ -75,7 +75,7 @@ if (args.includes("--all")) {
     : await runAccountLeads(targets, providers, accounts, { hours, resolveLimit: Number(value("--resolve-limit") ?? 50) });
   const radarHandles = new Set(accounts.all().flatMap((c) => c.accounts.map((a) => a.handle.toLowerCase())));
   const fromWatch = await runWatchLeads(providers, accounts, { hours, skip: radarHandles });
-  const keyword = args.includes("--no-keyword") ? null : await runXLeads(providers, store, { hours, pages });
+  const keyword = args.includes("--no-keyword") ? null : await runXLeads(providers, store, { hours, pages, record: false });
   const leads = combineLeads(fromAccounts?.leads ?? [], fromWatch.leads, (keyword?.leads ?? []).map((lead) => tagFunded(lead, targets, accounts.all())));
   // A founder caught by wording once is read directly from then on.
   for (const lead of keyword?.leads ?? []) if (lead.poster === "founder") accounts.watch(lead);

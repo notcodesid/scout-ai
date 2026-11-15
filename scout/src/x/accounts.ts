@@ -190,9 +190,9 @@ export async function runAccountLeads(
           const account = byHandle.get((tweet.author?.userName ?? "").toLowerCase());
           if (!account) continue;
           run.raw.push(tweet);
-          const verdict = classifyKnown(tweet, now, account.kind === "founder" ? "founder" : "team", target.company, hours);
+          const verdict = classifyKnown(tweet, now, account.kind === "team" ? "team" : "founder", target.company, hours);
           if ("dropped" in verdict) run.dropped[verdict.dropped] = (run.dropped[verdict.dropped] ?? 0) + 1;
-          else run.leads.push({ ...verdict.lead, funded: { company: target.company, stage: target.stage, amount: target.amount, sourceUrl: target.sourceUrl } });
+          else run.leads.push({ ...verdict.lead, poster: account.kind === "founder" ? "founder" : "team", funded: { company: target.company, stage: target.stage, amount: target.amount, sourceUrl: target.sourceUrl } });
         }
         if (!result.nextCursor || !result.tweets.length) break;
         cursor = result.nextCursor;
