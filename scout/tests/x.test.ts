@@ -99,3 +99,93 @@ test("queries carry the date floor and exclude replies and retweets", () => {
   expect(queries.length).toBeGreaterThan(5);
   for (const query of queries) expect(query).toEndWith("-filter:replies -filter:retweets lang:en since:2026-11-11");
 });
+
+// --- accounts of funded companies ---
+import { XAccountStore, judgeAccount, resolveAccounts, runAccountLeads, runWatchLeads, tagFunded, type FundedTarget } from "../src/x/accounts.ts";
+import { classifyKnown } from "../src/x/contracts.ts";
+import { combineLeads } from "../src/x/leads.ts";
+
+const kiln: FundedTarget = { key: "potterly", company: "Potterly", founders: ["Asha Rao", "Ravi Menon"], website: "https://www.potterly.dev/", stage: "seed", amount: "$2 Mn", sourceUrl: "https://news.example.com/kiln" };
+const cent: FundedTarget = { ...kiln, key: "cent", company: "Cent", founders: ["Mira Shah"], website: "https://www.cent.health/" };
+const by = (userName: string, name: string, bio: string, text = "Potterly shipped a new glaze planner today", extra: Partial<NonNullable<Tweet["author"]>> = {}) =>
+  tweet(text, { userName, name, profile_bio: { description: bio }, ...extra });
+
+test("an account is tied to a funded company only on evidence", () => {
+  expect(judgeAccount(kiln, by("potterly", "Potterly", "Tools for potters."))).toMatchObject({ kind: "company", handle: "potterly" });
+  expect(judgeAccount(kiln, by("asharao", "Asha Rao", "Co-founder @potterly. Potter."))).toMatchObject({ kind: "founder" });
+  // A named founder with a silent bio still counts when their own post is about the company.
+  expect(judgeAccount(kiln, by("ravi", "Ravi Menon", "Dad. Runner.", "We just raised our seed round at Potterly"))).toMatchObject({ kind: "founder" });
+  expect(judgeAccount(kiln, by("ravi", "Ravi Menon", "Dad. Runner.", "Nice weather in Pune"))).toBeNull();
+  expect(judgeAccount(kiln, by("dev1", "Tara Singh", "Engineer at Potterly"))).toMatchObject({ kind: "team" });
+  expect(judgeAccount(kiln, by("cofounder2", "Dev Patel", "Co-founder & CTO, Potterly"))).toMatchObject({ kind: "founder" });
+  expect(judgeAccount(kiln, by("fan", "Pottery Fan", "I love pottery"))).toBeNull();
+  expect(judgeAccount(kiln, by("kilnjobs", "Potterly Jobs", "Jobs at Potterly"))).toBeNull();
+});
+
+test("a short company name needs the website, not just the name", () => {
+  expect(judgeAccount(cent, by("centbank", "Cent", "Banking for everyone"))).toBeNull();
+  expect(judgeAccount(cent, by("centhealth", "Cent", "Preventive health. cent.health"))).toMatchObject({ kind: "company" });
+  expect(judgeAccount(cent, by("mira", "Mira Shah", "Founder", "Cent is live in Pune"))).toBeNull();
+  expect(judgeAccount(cent, by("mira", "Mira Shah", "Founder, Cent", "hello", { profile_bio: { description: "Founder, Cent", entities: { url: { urls: [{ expanded_url: "https://cent.health" }] } } } }))).toMatchObject({ kind: "founder" });
+  expect(judgeAccount(cent, by("x1", "Sam Roy", "Engineer at Cent"))).toBeNull();
+});
+
+test("a known account's post needs only to show an opening", () => {
+  const ok = classifyKnown(tweet("Looking for someone sharp to own growth with me. DM."), now, "founder", "Potterly");
+  expect("lead" in ok && ok.lead).toMatchObject({ poster: "founder", company: "Potterly", via: "account" });
+  expect(classifyKnown(tweet("We shipped the glaze planner today"), now, "founder", "Potterly")).toEqual({ dropped: "not about hiring" });
+  expect(classifyKnown(tweet("Thinking about hiring vs outsourcing for growth roles"), now, "founder", "Potterly")).toEqual({ dropped: "not about hiring" });
+  expect(classifyKnown(tweet("We are hiring! Come say hi"), now, "team", "Potterly")).toEqual({ dropped: "no role named" });
+  const link = classifyKnown(tweet("We are hiring! Details here", {}, { entities: { urls: [{ expanded_url: "https://potterly.dev/careers" }] } }), now, "team", "Potterly");
+  expect("lead" in link).toBe(true);
+});
+
+test("funded companies' accounts are looked up once, then their posts are read for openings", async () => {
+  const queries: string[] = [];
+  const providers: XProviders = {
+    async search(query) {
+      queries.push(query);
+      if (query.startsWith("(from:")) {
+        return { nextCursor: null, tweets: [
+          by("asharao", "Asha Rao", "Co-founder @potterly", "Looking for a founding engineer to build with us. DM me."),
+          by("asharao", "Asha Rao", "Co-founder @potterly", "Great chai today"),
+          by("stranger", "Someone Else", "", "We are hiring an engineer"),
+        ] };
+      }
+      return { nextCursor: null, tweets: [by("potterly", "Potterly", "Tools for potters."), by("asharao", "Asha Rao", "Co-founder @potterly"), by("fan", "Pottery Fan", "I love pottery")] };
+    },
+  };
+  const store = new XAccountStore(":memory:");
+  const first = await runAccountLeads([kiln], providers, store, { now });
+  expect(store.get("potterly")!.accounts.map((a) => [a.handle, a.kind])).toEqual([["asharao", "founder"], ["potterly", "company"]]);
+  expect(first).toMatchObject({ resolved: 1, companiesWithAccounts: 1, accounts: 2 });
+  expect(first.leads).toHaveLength(1);
+  expect(first.leads[0]).toMatchObject({ handle: "asharao", poster: "founder", company: "Potterly", via: "account", funded: { company: "Potterly", stage: "seed", amount: "$2 Mn" } });
+  expect(queries.at(-1)).toContain("(from:asharao OR from:potterly) -filter:retweets -filter:replies since:2026-11-11");
+  const before = queries.length;
+  const second = await runAccountLeads([kiln], providers, store, { now });
+  expect(second.resolved).toBe(0);
+  expect(queries.length).toBe(before + 1);
+
+  expect((await resolveAccounts(kiln, { search: async () => { throw new Error("HTTP 429"); } }, now)).failures.length).toBeGreaterThan(0);
+});
+
+test("keyword leads are tagged as funded, founders go on the watch list, and sources merge without duplicates", async () => {
+  const store = new XAccountStore(":memory:");
+  store.save({ key: "potterly", company: "Potterly", checkedAt: now.toISOString(), accounts: [{ handle: "asharao", name: "Asha Rao", kind: "founder", followers: 1, evidence: "" }] });
+  const keyword = lead(tweet(founderPost, { userName: "AshaRao" }, { id: "k1" }));
+  const tagged = tagFunded(keyword, [kiln], store.all());
+  expect(tagged.funded).toMatchObject({ company: "Potterly" });
+  expect(tagFunded(lead(tweet(founderPost, { userName: "other" }, { id: "k2" })), [cent], []).funded ?? null).toBeNull();
+
+  const viaAccount = { ...keyword, via: "account" as const, score: 1 };
+  const merged = combineLeads([keyword], [viaAccount], [lead(tweet("We are hiring a Product Designer in Pune for our fintech startup.", { userName: "team", profile_bio: { description: "We build payments tools." } }, { id: "k3" }))]);
+  expect(merged.map((l) => [l.id, l.via ?? "keyword"])).toEqual([["k3", "keyword"], ["k1", "account"]]);
+
+  store.watch(keyword);
+  store.watch(keyword);
+  expect(store.watched()).toHaveLength(1);
+  const watch = await runWatchLeads({ search: async (q) => ({ nextCursor: null, tweets: q.includes("from:asharao") ? [tweet("Hiring a second engineer. DM me.", { userName: "asharao" })] : [] }) }, store, { now });
+  expect(watch).toMatchObject({ watched: 1, requests: 1 });
+  expect(watch.leads[0]).toMatchObject({ handle: "asharao", poster: "founder", via: "account" });
+});

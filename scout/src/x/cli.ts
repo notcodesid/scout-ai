@@ -1,10 +1,13 @@
-// X hiring leads: `bun run xleads [--hours 72] [--pages 5] [--from tweets.json ...] [--all]`
+// X hiring leads: `bun run xleads [--hours 72] [--pages 5] [--no-radar] [--no-keyword] [--resolve-limit N] [--from tweets.json ...] [--all]`
 // Finds recent "we're hiring" posts on X from founders and teams at Indian startups.
 // Read-only: it searches and prints; it never replies, follows or messages anyone.
 // Env: TWITTERAPI_KEY (twitterapi.io), XLEADS_DB (database path, default .data/radar.db),
 // XLEADS_GAP_MS (pause between API calls, default 5500).
 import { dirname, join } from "node:path";
-import { XLeadStore, formatLead, leadsFromTweets, runXLeads, type XProviders } from "./leads.ts";
+import { HiringStore } from "../hiring/check.ts";
+import { RadarStore } from "../radar/radar.ts";
+import { XAccountStore, runAccountLeads, runWatchLeads, tagFunded, type FundedTarget } from "./accounts.ts";
+import { XLeadStore, combineLeads, formatLead, leadsFromTweets, runXLeads, type XProviders } from "./leads.ts";
 import type { Tweet } from "./contracts.ts";
 
 function liveXProviders(): XProviders {
@@ -55,13 +58,38 @@ if (args.includes("--all")) {
   console.log(`${tweets.size} saved tweets: ${leads.length} leads (${fresh.length} new). Dropped: ${JSON.stringify(dropped)}\n`);
   leads.forEach((lead, i) => console.log(formatLead(lead, i) + "\n"));
 } else {
-  const result = await runXLeads(liveXProviders(), store, { hours, pages });
-  const { raw, ...summary } = result;
-  await Bun.write(out, JSON.stringify(summary, null, 2));
-  await Bun.write(join(dirname(dbPath), "xleads-raw.json"), JSON.stringify(raw));
-  console.log(`${result.requests} searches, ${result.tweets} tweets: ${result.leads.length} leads (${result.fresh.length} new). Dropped: ${JSON.stringify(result.dropped)}\n`);
-  result.leads.forEach((lead, i) => console.log(formatLead(lead, i) + "\n"));
-  for (const failure of result.failures) console.error(`failed: ${failure}`);
+  // 1. Accounts of companies the radar knows were funded. 2. Founders seen hiring before. 3. Keyword search.
+  const providers = liveXProviders();
+  const radar = new RadarStore(dbPath);
+  const hiring = new HiringStore(dbPath);
+  const targets: FundedTarget[] = radar.all().map((c) => ({
+    key: c.key, company: c.company, founders: c.founders ?? [], website: hiring.get(c.key)?.website ?? c.website ?? null,
+    stage: c.stage, amount: c.amount, sourceUrl: c.sourceUrl,
+  }));
+  radar.close();
+  hiring.close();
+  const accounts = new XAccountStore(dbPath);
+  const failures: string[] = [];
+  const fromAccounts = args.includes("--no-radar")
+    ? null
+    : await runAccountLeads(targets, providers, accounts, { hours, resolveLimit: Number(value("--resolve-limit") ?? 50) });
+  const radarHandles = new Set(accounts.all().flatMap((c) => c.accounts.map((a) => a.handle.toLowerCase())));
+  const fromWatch = await runWatchLeads(providers, accounts, { hours, skip: radarHandles });
+  const keyword = args.includes("--no-keyword") ? null : await runXLeads(providers, store, { hours, pages });
+  const leads = combineLeads(fromAccounts?.leads ?? [], fromWatch.leads, (keyword?.leads ?? []).map((lead) => tagFunded(lead, targets, accounts.all())));
+  // A founder caught by wording once is read directly from then on.
+  for (const lead of keyword?.leads ?? []) if (lead.poster === "founder") accounts.watch(lead);
+  const fresh = leads.filter((lead) => store.record(lead));
+  failures.push(...(fromAccounts?.failures ?? []), ...fromWatch.failures, ...(keyword?.failures ?? []));
+  await Bun.write(out, JSON.stringify({ leads, fresh, accounts: accounts.all(), stages: { accounts: fromAccounts && { ...fromAccounts, leads: fromAccounts.leads.length }, watch: { ...fromWatch, leads: fromWatch.leads.length }, keyword: keyword && { requests: keyword.requests, tweets: keyword.tweets, leads: keyword.leads.length, dropped: keyword.dropped } }, failures }, null, 2));
+  if (keyword) await Bun.write(join(dirname(dbPath), "xleads-raw.json"), JSON.stringify(keyword.raw));
+  if (fromAccounts) console.log(`Funded companies: ${targets.length} on the radar, ${fromAccounts.companiesWithAccounts} with X accounts found (${fromAccounts.accounts} accounts), ${fromAccounts.leads.length} hiring posts from them. ${fromAccounts.requests} searches.`);
+  console.log(`Watch list: ${fromWatch.watched} founders, ${fromWatch.leads.length} hiring posts.`);
+  if (keyword) console.log(`Keyword search: ${keyword.requests} searches, ${keyword.tweets} tweets, ${keyword.leads.length} leads. Dropped: ${JSON.stringify(keyword.dropped)}`);
+  console.log(`\n${leads.length} leads in all (${fresh.length} new, ${leads.filter((l) => l.funded).length} at funded companies).\n`);
+  leads.forEach((lead, i) => console.log(formatLead(lead, i) + "\n"));
+  for (const failure of failures) console.error(`failed: ${failure}`);
+  accounts.close();
   console.log(`Full result: ${out}`);
 }
 store.close();

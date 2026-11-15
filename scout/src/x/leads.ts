@@ -48,8 +48,19 @@ export class XLeadStore {
 
 const sameText = (text: string) => text.toLowerCase().replace(/https?:\S+/g, "").replace(/[^a-z0-9]/g, "").slice(0, 80);
 
-/** Founder posts first, then newest; the score already weighs both. */
-export const rankLeads = (leads: Lead[]) => [...leads].sort((a, b) => b.score - a.score || a.hoursOld - b.hoursOld);
+/** Funded companies first, then founder posts, then newest; the score already weighs the last two. */
+export const rankLeads = (leads: Lead[]) =>
+  [...leads].sort((a, b) => Number(!!b.funded) - Number(!!a.funded) || b.score - a.score || a.hoursOld - b.hoursOld);
+
+/** Merges leads from several sources: one per post, and a post found through a known account wins. */
+export function combineLeads(...groups: Lead[][]) {
+  const byPost = new Map<string, Lead>();
+  for (const lead of groups.flat()) {
+    const have = byPost.get(lead.id);
+    if (!have || (lead.via === "account" && have.via !== "account")) byPost.set(lead.id, { ...lead, funded: lead.funded ?? have?.funded ?? null });
+  }
+  return rankLeads([...byPost.values()]);
+}
 
 /** Turns raw tweets into ranked leads: one per post, and one per poster repeating the same text. */
 export function leadsFromTweets(tweets: Tweet[], now: Date, hours = X_LIMITS.hours) {
@@ -118,6 +129,7 @@ export function formatLead(lead: Lead, index: number) {
   const apply = [...lead.emails, lead.dmOpen ? "DM" : "", ...lead.links].filter(Boolean).join(" | ") || "reply or DM (no method stated)";
   return [
     `${index + 1}. ${lead.role ?? "role not stated"}${lead.company ? ` at ${lead.company}` : ""}  [${who}]`,
+    ...(lead.funded ? [`   FUNDED: ${lead.funded.company} raised ${lead.funded.amount ?? "an undisclosed amount"} (${lead.funded.stage === "unknown" ? "stage not stated" : lead.funded.stage}) ${lead.funded.sourceUrl}`] : []),
     `   @${lead.handle} (${lead.name}; ${lead.followers} followers${lead.location ? `; ${lead.location}` : ""}) — ${lead.bio.slice(0, 110) || "no bio"}`,
     `   ${Math.round(lead.hoursOld)}h old; ${lead.likes} likes${lead.views === null ? "" : `; ${lead.views} views`}`,
     `   "${lead.text.slice(0, 220)}${lead.text.length > 220 ? "…" : ""}"`,
