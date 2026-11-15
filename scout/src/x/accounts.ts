@@ -31,8 +31,13 @@ const host = (url: string | null) => {
 const WORKS_THERE = /\b(?:co-?founder|founder|founding|ceo|cto|coo|cpo|building|head|lead|engineer|designer|product|growth|marketing|sales|ops|team|working|at)\b|@/i;
 const squash = (value: string) => value.replace(/\s+/g, " ").trim();
 
-/** Decides whether a post's author belongs to the company, and in what role. */
-export function judgeAccount(target: FundedTarget, tweet: Tweet): XAccount | null {
+const INDIA_HINT = /\b(?:india|bharat|bangalore|bengaluru|blr|mumbai|delhi|ncr|gurgaon|gurugram|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|kochi|iit\w*|iim\w*|bits|nit\w*)\b|🇮🇳/i;
+
+/**
+ * Decides whether a post's author belongs to the company, and in what role.
+ * `companyHandles` are the company's own accounts already proven by their website link.
+ */
+export function judgeAccount(target: FundedTarget, tweet: Tweet, companyHandles: string[] = []): XAccount | null {
   const author = tweet.author ?? {};
   const handle = author.userName ?? "";
   const name = squash(author.name ?? "");
@@ -48,21 +53,23 @@ export function judgeAccount(target: FundedTarget, tweet: Tweet): XAccount | nul
   const bioNames = named.test(bio);
   const account = (kind: XAccount["kind"], evidence: string): XAccount => ({ handle, name, kind, followers: author.followers ?? 0, evidence });
 
-  // The company's own page: its name is the company's, backed by the website or, for a distinctive name, the name itself.
+  // The company's own page: it carries the company's name and its profile links the company's website.
+  // The name alone is not enough: several unrelated accounts usually share it.
   const core = companyKey(target.company).replace(/(ai|com)$/, "");
   const nameIsCompany = sameCompany(name, target.company) || (core.length >= 5 && companyKey(handle).startsWith(core));
-  if (nameIsCompany && !isFounder(name, target.founders) && (linksSite || !ambiguous)) {
-    return account("company", linksSite ? `profile links ${site}` : `account name is "${name}"`);
-  }
+  if (nameIsCompany && linksSite && !isFounder(name, target.founders)) return account("company", `profile links ${site}`);
   // A founder the funding article named: the profile, or failing that the post, must tie them to the company.
   if (isFounder(name, target.founders)) {
     if (linksSite || bioNames) return account("founder", `named founder; bio: ${bio.slice(0, 100)}`);
     if (!ambiguous && named.test(tweet.text ?? "")) return account("founder", `named founder; posted about ${target.company}`);
     return null;
   }
-  // Someone whose bio says they work there. A short or common name also needs the website.
-  if (bioNames && WORKS_THERE.test(bio) && (!ambiguous || linksSite)) {
-    return account(FOUNDER_BIO.test(bio) && /\b(?:co-?founder|founder|ceo|cto|coo|cpo)\b/i.test(bio) ? "founder" : "team", `bio: ${bio.slice(0, 100)}`);
+  // Someone whose bio says they work there now. The bio must point at the proven company account or website,
+  // or at least place them in India; a short or common company name always needs the website.
+  const tagsCompany = companyHandles.some((h) => new RegExp(`@${h}\\b`, "i").test(bio));
+  const past = new RegExp(`(?:used to|formerly|previously|\\bex[- ]|\\bprev\\b\\.?|alum|was at)[^|•·,.;]{0,40}(?:${named.source}|@${companyHandles.join("|@") || "\\0"})`, "i").test(bio);
+  if ((bioNames || tagsCompany) && WORKS_THERE.test(bio) && !past && (!ambiguous || linksSite || tagsCompany) && (linksSite || tagsCompany || INDIA_HINT.test(`${bio} ${author.location ?? ""}`))) {
+    return account(/\b(?:co-?founder|founder|ceo|cto|coo|cpo)\b/i.test(bio) ? "founder" : "team", `bio: ${bio.slice(0, 100)}`);
   }
   return null;
 }
@@ -111,6 +118,7 @@ export const ACCOUNT_LIMITS = { resolvePages: 2, postPages: 2, accountsPerCompan
 /** Finds the company's accounts among the authors of recent posts that mention it. */
 export async function resolveAccounts(target: FundedTarget, providers: XProviders, now = new Date()) {
   const found = new Map<string, XAccount>();
+  const seen: Tweet[] = [];
   const failures: string[] = [];
   let requests = 0;
   const core = target.company.replace(/\s+(?:AI|Labs?|Technologies)$/i, "").trim();
@@ -122,10 +130,7 @@ export async function resolveAccounts(target: FundedTarget, providers: XProvider
       try {
         requests++;
         const result = await providers.search(query, cursor);
-        for (const tweet of result.tweets) {
-          const account = judgeAccount(target, tweet);
-          if (account && !found.has(account.handle.toLowerCase())) found.set(account.handle.toLowerCase(), account);
-        }
+        seen.push(...result.tweets);
         if (!result.nextCursor || !result.tweets.length) break;
         cursor = result.nextCursor;
       } catch (error) {
@@ -134,12 +139,22 @@ export async function resolveAccounts(target: FundedTarget, providers: XProvider
       }
     }
   }
+  // Company pages first: a bio that tags a proven company account is the best evidence for a person.
+  const add = (account: XAccount | null) => {
+    if (account && !found.has(account.handle.toLowerCase())) found.set(account.handle.toLowerCase(), account);
+  };
+  for (const tweet of seen) {
+    const account = judgeAccount(target, tweet);
+    if (account?.kind === "company") add(account);
+  }
+  const companyHandles = [...found.values()].map((a) => a.handle);
+  for (const tweet of seen) add(judgeAccount(target, tweet, companyHandles));
   const order = { founder: 0, company: 1, team: 2 } as const;
   const accounts = [...found.values()].sort((a, b) => order[a.kind] - order[b.kind] || b.followers - a.followers).slice(0, ACCOUNT_LIMITS.accountsPerCompany);
   return { accounts: { key: target.key, company: target.company, accounts, checkedAt: now.toISOString() } satisfies CompanyAccounts, requests, failures };
 }
 
-export type AccountRun = { leads: Lead[]; requests: number; resolved: number; companiesWithAccounts: number; accounts: number; dropped: Record<string, number>; failures: string[] };
+export type AccountRun = { /** Every post read from known accounts, kept for auditing the filter. */ raw: Tweet[]; leads: Lead[]; requests: number; resolved: number; companiesWithAccounts: number; accounts: number; dropped: Record<string, number>; failures: string[] };
 
 /** For each funded company: look up its accounts if not known, then read their recent posts for openings. */
 export async function runAccountLeads(
@@ -148,7 +163,7 @@ export async function runAccountLeads(
 ): Promise<AccountRun> {
   const now = options.now ?? new Date();
   const hours = options.hours ?? 72;
-  const run: AccountRun = { leads: [], requests: 0, resolved: 0, companiesWithAccounts: 0, accounts: 0, dropped: {}, failures: [] };
+  const run: AccountRun = { raw: [], leads: [], requests: 0, resolved: 0, companiesWithAccounts: 0, accounts: 0, dropped: {}, failures: [] };
   const since = new Date(now.getTime() - hours * 3_600_000).toISOString().slice(0, 10);
   for (const target of targets) {
     let known = store.get(target.key);
@@ -174,6 +189,7 @@ export async function runAccountLeads(
         for (const tweet of result.tweets) {
           const account = byHandle.get((tweet.author?.userName ?? "").toLowerCase());
           if (!account) continue;
+          run.raw.push(tweet);
           const verdict = classifyKnown(tweet, now, account.kind === "founder" ? "founder" : "team", target.company, hours);
           if ("dropped" in verdict) run.dropped[verdict.dropped] = (run.dropped[verdict.dropped] ?? 0) + 1;
           else run.leads.push({ ...verdict.lead, funded: { company: target.company, stage: target.stage, amount: target.amount, sourceUrl: target.sourceUrl } });

@@ -81,8 +81,9 @@ if (args.includes("--all")) {
   for (const lead of keyword?.leads ?? []) if (lead.poster === "founder") accounts.watch(lead);
   const fresh = leads.filter((lead) => store.record(lead));
   failures.push(...(fromAccounts?.failures ?? []), ...fromWatch.failures, ...(keyword?.failures ?? []));
-  await Bun.write(out, JSON.stringify({ leads, fresh, accounts: accounts.all(), stages: { accounts: fromAccounts && { ...fromAccounts, leads: fromAccounts.leads.length }, watch: { ...fromWatch, leads: fromWatch.leads.length }, keyword: keyword && { requests: keyword.requests, tweets: keyword.tweets, leads: keyword.leads.length, dropped: keyword.dropped } }, failures }, null, 2));
+  await Bun.write(out, JSON.stringify({ leads, fresh, accounts: accounts.all(), stages: { accounts: fromAccounts && { ...fromAccounts, raw: fromAccounts.raw.length, leads: fromAccounts.leads.length }, watch: { ...fromWatch, leads: fromWatch.leads.length }, keyword: keyword && { requests: keyword.requests, tweets: keyword.tweets, leads: keyword.leads.length, dropped: keyword.dropped } }, failures }, null, 2));
   if (keyword) await Bun.write(join(dirname(dbPath), "xleads-raw.json"), JSON.stringify(keyword.raw));
+  if (fromAccounts) await Bun.write(join(dirname(dbPath), "xleads-accounts-raw.json"), JSON.stringify(fromAccounts.raw));
   if (fromAccounts) console.log(`Funded companies: ${targets.length} on the radar, ${fromAccounts.companiesWithAccounts} with X accounts found (${fromAccounts.accounts} accounts), ${fromAccounts.leads.length} hiring posts from them. ${fromAccounts.requests} searches.`);
   console.log(`Watch list: ${fromWatch.watched} founders, ${fromWatch.leads.length} hiring posts.`);
   if (keyword) console.log(`Keyword search: ${keyword.requests} searches, ${keyword.tweets} tweets, ${keyword.leads.length} leads. Dropped: ${JSON.stringify(keyword.dropped)}`);
