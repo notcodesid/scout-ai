@@ -11,7 +11,7 @@ export type Tweet = {
   likeCount?: number;
   viewCount?: number;
   replyCount?: number;
-  entities?: { urls?: { expanded_url?: string }[] };
+  entities?: { urls?: { expanded_url?: string }[]; user_mentions?: { screen_name?: string; name?: string }[] };
   author?: {
     userName?: string;
     name?: string;
@@ -19,7 +19,8 @@ export type Tweet = {
     location?: string;
     description?: string;
     isAutomated?: boolean;
-    profile_bio?: { description?: string };
+    profile_bio?: { description?: string; entities?: unknown };
+    entities?: unknown;
   };
 };
 
@@ -47,6 +48,10 @@ export type Lead = {
   links: string[];
   text: string;
   score: number;
+  /** How the post was found: a keyword search, or the account of a company the radar knows was funded. */
+  via?: "keyword" | "account";
+  /** The funding round, when the poster's company is on the funding radar. */
+  funded?: { company: string; stage: string; amount: string | null; sourceUrl: string } | null;
 };
 
 export const X_LIMITS = { hours: 72, pagesPerQuery: 5, maxLikes: 100 };
@@ -77,14 +82,14 @@ const INDIA_MONEY = /\bLPA\b|₹|\bINR\b|\blakhs?\b|\bCTC\b/i;
 const HIRING = /\bhiring\b|\blooking to hire\b|\bjoin (?:our|my) (?:founding |early |core )?team\b|\bwe(?:['’]re| are) looking for\b|\bopen roles?\b/i;
 const FIRST_PERSON = /\b(?:we|i)(?:['’]re|['’]m| are| am)\s+(?:also |now |actively |currently |still )?(?:hiring|looking|growing|expanding|building)\b|\bhiring (?:for )?(?:my|our)\b|\b(?:our|my) (?:team|startup|company)\b|\bjoin us\b|\b(?:DM|email|mail|ping|message) me\b|\bwork with (?:me|us)\b/i;
 const ROLE_WORD = /\b(engineers?|developers?|devs?|designers?|interns?|marketers?|sales|growth|product|pm|founder['’]?s office|chief of staff|editors?|analysts?|managers?|leads?|head of|ops|operations|writers?|sde|devrel|researchers?|scientists?|architects?|recruiters?|gtm|creators?|associates?|executives?|generalists?|closer)\b/i;
-const FOUNDER_BIO = /\b(?:co-?founder|founder|founding|ceo|cto|coo|cpo|building|chief \w+ officer)\b/i;
-const STARTUP = /\b(?:startup|founder|founding|co-?founder|building|yc|y combinator|backed by|seed|pre-seed|series [ab]|raised|saas|ai|llm|agents?|fintech|d2c|early[- ]stage|early team|bootstrapped|product)\b/i;
-const SEEKER = /\b(?:i am|i'm|i’m) (?:looking for|open to|seeking|available)\b|open to work|looking for (?:a |an |new )?(?:job|role|opportunit|internship|referral|gig)|hire me|#opentowork|looking for [^.\n]{0,60}\broles?\b|looking for the right team|\banyone hiring\b|who(?:['’]s| is) hiring\b/i;
+export const FOUNDER_BIO = /\b(?:co-?founder|founder|founding|ceo|cto|coo|cpo|building|chief \w+ officer)\b/i;
+const STARTUP = /\b(?:startup|founder|founding|co-?founder|building|yc|y combinator|backed by|seed|pre-seed|series [ab]|raised|saas|ai|llm|agents?|fintech|d2c|early[- ]stage|early team|bootstrapped|product|platform|software|app|tech|data|web3|crypto|edtech|healthtech|deeptech)\b/i;
+const SEEKER = /\b(?:i am|i'm|i’m) (?:open to|seeking|available for)\b|\b(?:i am|i'm|i’m) looking for (?:a |an |my )?(?:new |next |full[- ]time |remote )?(?:job|role|work|opportunit|internship|gig|position|team to join)|open to work|looking for (?:a |an |new )?(?:job|role|opportunit|internship|referral|gig)|hire me|#opentowork|looking for [^.\n]{0,60}\broles?\b|looking for the right team|\banyone hiring\b|who(?:['’]s| is) hiring\b/i;
 /** The poster's own opening: "we're hiring", "I am hiring", "Hiring: X", "join our team". */
 const OWN_OPENING = /\b(?:we|i)(?:['’]re|['’]m| are| am)\s+(?:also |now |actively |currently |still )?(?:hiring|looking (?:for|to hire))\b|\bhiring (?:for )?(?:my|our)\b|(?:^|[\n.!]\s*|[^\p{L}\p{N}\s]\s*)(?:urgent(?:ly)? )?hiring\b|\bjoin (?:our|my) (?:\w+ )?team\b|\bwe(?:['’]re| are) (?:growing|expanding) (?:the|our) team\b/iu;
 /** Someone else's opening passed along: "Acme is hiring a ...". */
 const OTHERS_OPENING = /(?:^|[\n.!]\s*)@?[A-Z][\w.&-]*(?: [A-Z][\w.&-]*){0,2} is (?:now |also )?hiring\b/;
-const JOB_ACCOUNT = /job|career|hiring|recruit|talent|fresher|vacanc|placement|opening|naukri|internship|staffing|\bhr\b|headhunt|opportunit|walk-?in|consultan|\bagency\b|news|alert|updates|off-?campus|referral/i;
+export const JOB_ACCOUNT = /job|career|hiring|recruit|talent|fresher|vacanc|placement|opening|naukri|internship|staffing|\bhr\b|headhunt|opportunit|walk-?in|consultan|\bagency\b|news|alert|updates|off-?campus|referral/i;
 const AGGREGATOR = /apply on (?:workday|lever|greenhouse|the company website)|job id|#jobalert|#jobsearch|#jobopening|walk-?in|batch[: ]\s*20\d\d|off[- ]campus|freshers? (?:can|eligible)|is now hiring for a remote/i;
 const NOT_STARTUP = /\b(?:hospitals?|clinic|school|college|university|real estate|realty|villas?|pharma|franchise|exhibition|physio\w*|pediatric\w*|doctors?|nurses?|teachers?|faculty|bpo|call cent(?:er|re)|tele-?callers?|sarkari|govt|government|salon|astrolog\w*|loan|forex|casino|betting|ngo|csr|non-profit|nonprofit|makhana|traders?|cleaning products|foreman|field sales|sales field|oracle cloud|investors|strategic partners|business leaders)\b/i;
 const BIG_COMPANY = /\b(?:amazon|google|microsoft|meta|apple|barclays|deloitte|kpmg|pwc|accenture|tcs|infosys|wipro|cognizant|capgemini|ibm|oracle|jpmorgan|goldman|gates foundation|sandvik|kimberly-clark|ey|hcl|tech mahindra|walmart|flipkart|reliance|tata|adobe|salesforce|sap|cisco|intel|nvidia|uber|paytm|okta|bmw|siemens|bosch|samsung|deutsche|hsbc|citi|morgan stanley|mckinsey|bcg)\b/i;
@@ -150,7 +155,8 @@ export function classify(tweet: Tweet, now: Date, limits = X_LIMITS): Verdict {
   if (SEEKER.test(text)) return { dropped: "job seeker" };
   if (!HIRING.test(text) || NOT_AN_OPENING.test(text)) return { dropped: "no hiring intent" };
   if (!ROLE_WORD.test(text)) return { dropped: "no role named" };
-  if (NOT_STARTUP.test(`${bio} ${text}`)) return { dropped: "not a startup role" };
+  // Judged on the post alone: a founder's bio often names a college, a past employer or a cause.
+  if (NOT_STARTUP.test(text) || /official account|section 8 company|non-?profit|\bngo\b|government of|\bgovt\b/i.test(bio)) return { dropped: "not a startup role" };
   if (!(INDIA.test(location) || INDIA.test(bio) || INDIA.test(text) || INDIA_MONEY.test(text))) return { dropped: "no India signal" };
   if (!STARTUP.test(`${bio} ${text}`)) return { dropped: "no startup signal" };
   const likes = tweet.likeCount ?? 0;
@@ -164,6 +170,14 @@ export function classify(tweet: Tweet, now: Date, limits = X_LIMITS): Verdict {
   if (poster === "shared" && !role) return { dropped: "no role named" };
   // A big employer's opening is not what this is for, whoever posts it.
   if (BIG_COMPANY.test(text)) return { dropped: "large company" };
+  return { lead: buildLead(tweet, now, poster, readCompany(bio, text, poster, { userName: handle, name }), role) };
+}
+
+function buildLead(tweet: Tweet, now: Date, poster: PosterKind, company: string | null, role: string | null): Lead {
+  const author = tweet.author ?? {};
+  const text = tweet.text ?? "";
+  const posted = Date.parse(tweet.createdAt ?? "");
+  const hoursOld = (now.getTime() - posted) / 3_600_000;
   const emails = [...new Set((text.match(EMAIL) ?? []).map((email) => email.toLowerCase().replace(/\.+$/, "")))];
   const links = [...new Set((tweet.entities?.urls ?? []).map((u) => u.expanded_url ?? "").filter((u) => u.startsWith("https://")))].slice(0, 3);
   const dmOpen = /\bDMs?\b/.test(text);
@@ -174,10 +188,28 @@ export function classify(tweet: Tweet, now: Date, limits = X_LIMITS): Verdict {
     (/\b(?:founding|seed|pre-seed|raised|yc|backed by|early team)\b/i.test(text) ? 2 : 0) +
     (/\b(?:engineer|developer|sde|designer|product)\b/i.test(text) ? 1 : 0);
   return {
-    lead: {
-      id: tweet.id, url, postedAt: new Date(posted).toISOString(), hoursOld: Math.round(hoursOld * 10) / 10, poster, handle, name, bio, location,
-      followers: author.followers ?? 0, company: readCompany(bio, text, poster, { userName: handle, name }), role,
-      likes, views: tweet.viewCount ?? null, emails, dmOpen, links, text: squash(text), score,
-    },
+    id: tweet.id, url: tweet.url ?? tweet.twitterUrl ?? "", postedAt: new Date(posted).toISOString(), hoursOld: Math.round(hoursOld * 10) / 10, poster,
+    handle: author.userName ?? "", name: author.name ?? "", bio: squash(author.profile_bio?.description ?? author.description ?? ""), location: author.location ?? "",
+    followers: author.followers ?? 0, company, role, likes: tweet.likeCount ?? 0, views: tweet.viewCount ?? null, emails, dmOpen, links, text: squash(text), score,
   };
+}
+
+const KNOWN_HIRING = /\bhiring\b|\blooking (?:for|to hire)\b|\bjoin (?:us|our|my)\b|\bopen (?:roles?|positions?)\b|\bwe need an?\b|\bapply\b|\bcareers?\b|\binternships?\b|\bcome (?:work|build) with\b|\brecruiting\b|\bopenings?\b/i;
+
+/**
+ * A post from an account already tied to a company (its own page, a founder, a team member).
+ * The account proves who is hiring, so only the post has to show an opening.
+ */
+export function classifyKnown(tweet: Tweet, now: Date, poster: "founder" | "team", company: string, hours = X_LIMITS.hours): Verdict {
+  const text = tweet.text ?? "";
+  const posted = Date.parse(tweet.createdAt ?? "");
+  const url = tweet.url ?? tweet.twitterUrl ?? "";
+  if (!tweet.id || !tweet.author?.userName || !url.startsWith("https://") || !Number.isFinite(posted)) return { dropped: "incomplete tweet" };
+  if ((now.getTime() - posted) / 3_600_000 > hours) return { dropped: "too old" };
+  if (!KNOWN_HIRING.test(text) || NOT_AN_OPENING.test(text) || SEEKER.test(text)) return { dropped: "not about hiring" };
+  const careersLink = (tweet.entities?.urls ?? []).some((u) => /career|jobs?\b|hiring|apply|keka|lever\.co|greenhouse|ashbyhq|wellfound|forms?\b|typeform|notion/i.test(u.expanded_url ?? ""));
+  if (!ROLE_WORD.test(text) && !careersLink) return { dropped: "no role named" };
+  const lead = buildLead(tweet, now, poster, company, readRole(text));
+  // Proven company, so it outranks a keyword match of the same kind.
+  return { lead: { ...lead, score: lead.score + 3, via: "account" } };
 }

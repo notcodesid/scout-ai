@@ -115,3 +115,15 @@ and texts back dossiers and outreach drafts. Nothing is ever sent to employers.
   signal is required in the text, bio or location); company names come from "at X" / "@handle" patterns and are
   often missing; twitterapi.io rate-limits small plans (HTTP 429), so calls are spaced 5.5s apart.
 - Not yet joined to the funding radar (no check that the poster's company recently raised).
+
+## X leads joined to the funding radar (latest)
+
+- `bun run xleads` now reads the accounts of funded companies and their founders directly, keeps a watch list of
+  founders seen hiring, and tags keyword leads whose company is on the radar.
+- Measured on one 7-day run (856 tweets): of 24 keyword leads, 21 were right (about 88%). A hand-checked random
+  sample of 100 rejected tweets held 2 to 3 real leads, which puts the keyword filter's coverage near half. Two
+  causes were fixed afterwards (founders writing "I'm looking for an X" were read as job seekers; a bio naming a
+  college or cause disqualified the post); the same tweets then gave 31 leads. Not re-measured since.
+- Known limits: account lookup only sees accounts that posted about the company recently; job-board accounts that
+  relay real startup openings are dropped on purpose; the labelled sample is not kept in the repo because it
+  contains people's posts.

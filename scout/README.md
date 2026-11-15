@@ -172,13 +172,24 @@ verified live and the known limits.
 
 ## X hiring leads
 
-`bun run xleads [--hours 72] [--pages 5] [--from tweets.json ...] [--all]`
+`bun run xleads [--hours 72] [--pages 5] [--no-radar] [--no-keyword] [--resolve-limit N] [--from tweets.json ...] [--all]`
 
-Searches X (through twitterapi.io, `TWITTERAPI_KEY`) for recent hiring posts and keeps the ones that look like an
-opening at an Indian startup: the poster's own opening ("we're hiring", "I am hiring", "Hiring: X") or a named
-opening passed along ("Acme is hiring a ..."), with a role, an India signal, a startup signal, and under 100 likes.
-Job boards, recruiters, job seekers, large employers, non-startup roles and accounts that pass on three or more
-openings are dropped, each with a counted reason. Each lead shows who posted (founder, team, or shared), the role,
-age in hours, likes and views, and how the post says to apply (email, DM, link). Leads are stored, so a rerun
-reports only new ones; raw tweets are saved to `xleads-raw.json` so the filter can be re-run with `--from` at no
-API cost. Read-only: it never replies, follows or messages anyone.
+Finds hiring posts on X (through twitterapi.io, `TWITTERAPI_KEY`) from three sources, merged into one ranked list:
+
+1. **Accounts of funded companies.** For each company on the funding radar it looks up the company's own account,
+   its founders' accounts and team members' accounts, then reads those accounts' recent posts. An account is
+   accepted only on evidence: the profile links the company's website, the bio names the company, or a founder
+   named in the funding article posts about it. A short or common company name also needs the website. Accounts
+   are stored and looked up again after 14 days. Because the account proves who is hiring, the post only has to
+   show an opening, whatever words it uses, and each lead carries the funding round.
+2. **A watch list.** Any founder a keyword search catches hiring is read directly from then on.
+3. **Keyword search.** Recent posts worded like an opening at an Indian startup: the poster's own opening
+   ("we're hiring", "I am hiring", "Hiring: X") or a named opening passed along ("Acme is hiring a ..."), with a
+   role, an India signal, a startup signal and under 100 likes. Job boards, recruiters, job seekers, large
+   employers, non-startup roles and accounts that pass on three or more openings are dropped with a counted reason.
+
+Each lead shows who posted (founder, team, or shared), the role, age in hours, likes and views, and how the post
+says to apply. Leads are stored, so a rerun reports only new ones; raw keyword tweets are saved to
+`xleads-raw.json` so the filter can be re-run with `--from` at no API cost. Calls are spaced 5.5 seconds apart for
+the API's rate limit, so a first full run takes around 20 minutes and later runs much less. Read-only: it never
+replies, follows or messages anyone.
