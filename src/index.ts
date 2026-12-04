@@ -1,10 +1,10 @@
-// Scout's front end: a chat bot on iMessage and WhatsApp. Text "funded", "hiring" or "all" and it
+// Scout's front end: a chat bot on iMessage and WhatsApp. Text "funded", "hiring" or "all", optionally with a place ("hiring europe"), and it
 // replies with what the daily run collected. It only reads the stored report: no searches, no
 // model calls and no messages to anyone but the person who texted.
 import { Spectrum } from "spectrum-ts";
 import { imessage } from "@spectrum-ts/imessage";
 import { whatsappBusiness } from "@spectrum-ts/whatsapp-business";
-import { reply } from "./daily/command.ts";
+import { reply, type Ask } from "./daily/command.ts";
 import { openStores } from "./daily/pipeline.ts";
 import { buildReport } from "./daily/report.ts";
 
@@ -29,10 +29,10 @@ console.log(`scout listening on iMessage${whatsapp.length ? " and WhatsApp" : ""
 const spoken = (content: { type: string; text?: string; content?: { type: string; text?: string } }) =>
   (content.type === "text" ? content.text : content.type === "reply" && content.content?.type === "text" ? content.content.text : undefined)?.trim() || null;
 
-const load = () => {
+const load = (ask: Ask) => {
   const stores = openStores();
   try {
-    return buildReport(stores);
+    return buildReport(stores, { regions: ask.regions, remote: ask.remote });
   } finally {
     stores.close();
   }

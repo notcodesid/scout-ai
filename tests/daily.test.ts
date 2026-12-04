@@ -112,3 +112,36 @@ test("the daily run keeps going when a stage fails, and looks up missing website
   expect(skipped.failures).toEqual([]);
   stores.close();
 });
+
+import { parseAsk } from "../src/daily/command.ts";
+
+test("a place after the topic narrows the report; a sentence is not a command", () => {
+  expect(parseAsk("funded europe")).toEqual({ topic: "funded", regions: ["europe"], remote: false });
+  expect(parseAsk("Hiring in India?")).toEqual({ topic: "hiring", regions: ["india"], remote: false });
+  expect(parseAsk("hiring us remote")).toEqual({ topic: "hiring", regions: ["north-america"], remote: true });
+  expect(parseAsk("all uk and india")).toEqual({ topic: "all", regions: ["europe", "india"], remote: false });
+  expect(parseAsk("jobs")).toEqual({ topic: "hiring", regions: [], remote: false });
+  expect(parseAsk("hiring is hard these days")).toBeNull();
+  expect(parseAsk("funded by whom")).toBeNull();
+  expect(parseAsk("hello")).toBeNull();
+});
+
+test("the report is narrowed to the regions asked for, and remote jobs can be kept from anywhere", () => {
+  const stores = openStores(":memory:");
+  stores.radar.record(company("Kiln", { country: "India", region: "india" } as never), now);
+  stores.radar.record(company("Loom", { country: "Germany", region: "europe" } as never), now);
+  stores.leads.record(lead("1", { region: "india", place: "Bengaluru", remote: false } as never), now);
+  stores.leads.record(lead("2", { region: "europe", place: "Berlin", remote: false, handle: "b" } as never), now);
+  stores.leads.record(lead("3", { region: "north-america", place: "Austin", remote: true, handle: "c" } as never), now);
+  const europe = buildReport(stores, { now, regions: ["europe"] });
+  expect(europe.funded.map((c) => c.company)).toEqual(["Loom"]);
+  expect(europe.leads.map((l) => l.id)).toEqual(["2"]);
+  expect(buildReport(stores, { now, regions: ["europe"], remote: true }).leads.map((l) => l.id).sort()).toEqual(["2", "3"]);
+  expect(buildReport(stores, { now }).leads).toHaveLength(3);
+  expect(reportMessages(europe, "all").join("\n")).toContain("Funded in the last 30 days in Europe (1):");
+  // Asking for a place with nothing in it says so, and does not claim nothing was ever collected.
+  const none = reply("funded africa", (ask) => buildReport(stores, { now, regions: ask.regions }));
+  expect(none).toEqual(["No funding rounds found in the last 30 days in Africa."]);
+  expect(reportMessages(buildReport(stores, { now }), "hiring").join("\n")).toContain("Austin · remote");
+  stores.close();
+});

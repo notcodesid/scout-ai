@@ -1,4 +1,4 @@
-// Daily run: `bun run daily [--skip radar,filings,announcements,websites,x] [--stored] [--chat] [--funded-days 30] [--lead-hours 72] [--limit 20]`
+// Daily run: `bun run daily [--skip radar,filings,announcements,websites,x] [--stored] [--chat] [--regions europe,india] [--remote] [--funded-days 30] [--lead-hours 72] [--limit 20]`
 // Runs the funding agent and the hiring agent, then prints who got funded and who is hiring.
 // Read-only: it searches and prints; it never contacts anyone.
 import { dirname, join } from "node:path";
@@ -6,6 +6,7 @@ import { liveRadarProviders } from "../radar/providers.ts";
 import { liveSecProviders } from "../radar/sec.ts";
 import { readTitle } from "../website.ts";
 import { liveXProviders } from "../x/providers.ts";
+import { REGIONS, type Region } from "../radar/contracts.ts";
 import { openStores, runDaily, type DailyOptions } from "./pipeline.ts";
 import { buildReport, reportMessages, reportText } from "./report.ts";
 
@@ -20,7 +21,13 @@ const skip = (value("--skip") ?? "").split(",").map((s) => s.trim()).filter(Bool
 const unknown = skip.find((s) => !["radar", "filings", "announcements", "websites", "x"].includes(s));
 if (unknown) throw new Error(`--skip takes radar, filings, announcements, websites and/or x, not "${unknown}"`);
 
+const regions = (value("--regions") ?? "").split(",").map((r) => r.trim()).filter(Boolean);
+const badRegion = regions.find((r) => !(REGIONS as readonly string[]).includes(r));
+if (badRegion) throw new Error(`--regions takes ${REGIONS.join(", ")}; not "${badRegion}"`);
+
 const options: DailyOptions = {
+  regions: regions as Region[],
+  remote: args.includes("--remote"),
   fundedDays: number("--funded-days", 30, 1, 180),
   leadHours: number("--lead-hours", 72, 1, 168),
   limit: number("--limit", 20, 1, 100),

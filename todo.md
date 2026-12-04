@@ -41,7 +41,9 @@ Each step is finished and checked before the next begins.
       companies, 11 watched founders) gave 3 more. Limits: accounts are proven for only 24 of 121 funded
       companies, and each run looks up just a few more because the X API is slow; "team" posts are weaker
       evidence than founder posts.
-- [ ] **7. Report and chat** with a region filter.
+- [x] **7. Report and chat with a region filter.** `funded europe`, `hiring india`, `hiring us remote` in chat;
+      `--regions` and `--remote` on `bun run daily`. Checked against the stored data: each reply is a few
+      messages of under 900 characters. The chat itself is still untested on a real phone.
 - [ ] **8. Measure, document, PR.**
 
 ## What exists

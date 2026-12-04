@@ -32,6 +32,7 @@ bun start               # the chat bot (iMessage, plus WhatsApp when its keys ar
 - `--skip radar,filings,announcements,websites,x` leave a stage out
 - `--stored` print what is already collected, with no searches
 - `--chat` also print the report as it would be texted
+- `--regions europe,india` and `--remote` narrow the report to parts of the world
 - `--funded-days 30`, `--lead-hours 72` how far back the report looks
 - `--limit 20` companies that get a website lookup per run
 
@@ -47,7 +48,11 @@ A first full run takes around 20 minutes because the X API allows one request ev
 | `funded` (or `funding`, `who got funded`) | Rounds from the last 30 days |
 | `hiring` (or `jobs`, `who's hiring`) | Hiring posts on X from the last 3 days |
 | `all` (or `digest`, `today`) | Both |
+| `funded europe`, `hiring india`, `all uk and india` | The same, narrowed to a part of the world |
+| `hiring us remote` | Hiring posts in North America, plus remote jobs from anywhere |
 | anything else | A short note on what to text |
+
+Places it understands: US/North America, Europe/UK, India, Asia, Middle East, Africa, Latin America, Australia.
 
 iMessage needs `PROJECT_ID` and `PROJECT_SECRET` from [Photon](https://app.photon.codes). WhatsApp also needs a
 WhatsApp Business app from [Meta for Developers](https://developers.facebook.com/): `WHATSAPP_ACCESS_TOKEN` and
