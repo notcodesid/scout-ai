@@ -42,7 +42,7 @@ const age = (hours: number) => (hours < 48 ? `${Math.max(1, Math.round(hours))}h
 /** One funded company, as a short block of plain text. */
 export function fundedBlock(c: Funded) {
   return [
-    `${c.company} — ${stage(c.stage)}${c.amount ? `, ${c.amount}` : ""}${c.city ? `, ${c.city}` : ""}`,
+    `${c.company} — ${stage(c.stage)}${c.amount ? `, ${c.amount}` : ""}${[c.city, c.country].filter(Boolean).length ? `, ${[c.city, c.country].filter(Boolean).join(", ")}` : ""}`,
     c.whatItDoes ?? "",
     c.founders?.length ? `Founders: ${c.founders.join(", ")}` : "",
     c.investors?.length ? `Investors: ${c.investors.slice(0, 3).join(", ")}` : "",

@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type OpenAI from "openai";
 import { parseJSON } from "../shared.ts";
 import {
-  EARLY_STAGES, Extraction, INDIA_QUERIES, RADAR_LIMITS, Round, SECTORS, STAGES, companyKey, findAmounts, isRoundup, mergeCompanies, rejectRound,
+  EARLY_STAGES, Extraction, INDIA_QUERIES, RADAR_LIMITS, Round, SECTORS, STAGES, amountUsdMn, companyKey, completeCompany, findAmounts, isRoundup, mergeCompanies, regionOf, rejectRound,
   sameCompany, settledStage, statedDate, statedOnly,
   type Article, type FundedCompany, type Sector, type Stage,
 } from "./contracts.ts";
@@ -136,14 +136,13 @@ export class RadarStore {
 
   all() {
     return (this.db.prepare("SELECT data,first_seen FROM funded ORDER BY first_seen DESC").all() as { data: string; first_seen: string }[])
-      // Rows stored before founders and sector existed still load.
-      .map((row): FundedCompany & { firstSeen: string } =>
-        ({ founders: [], sector: "other", ...(JSON.parse(row.data) as Omit<FundedCompany, "founders" | "sector">), firstSeen: row.first_seen }));
+      // Rows stored before a field existed still load, with that field filled in.
+      .map((row): FundedCompany & { firstSeen: string } => ({ ...completeCompany(JSON.parse(row.data), row.first_seen), firstSeen: row.first_seen }));
   }
 
   get(key: string): FundedCompany | null {
-    const row = this.db.prepare("SELECT data FROM funded WHERE key=?").get(key) as { data: string } | null;
-    return row ? { founders: [], sector: "other", ...(JSON.parse(row.data) as Omit<FundedCompany, "founders" | "sector">) } : null;
+    const row = this.db.prepare("SELECT data,first_seen FROM funded WHERE key=?").get(key) as { data: string; first_seen: string } | null;
+    return row ? completeCompany(JSON.parse(row.data), row.first_seen) : null;
   }
 
   /** Replaces a known company's stored facts; when it was first seen does not change. */
@@ -268,6 +267,9 @@ export async function runRadar(providers: RadarProviders, store: RadarStore, opt
           founders: fields.founders.filter((name) => !sameCompany(name, round.company)),
           stage: settledStage(round, article), announcedOn: statedDate(round.announcedOn, article.text),
           key, sourceUrl: article.url, sourceTitle: article.title, publishedDate: article.publishedDate,
+          // Until the news sources go global, every outlet read here covers Indian startups.
+          country: fields.country ?? "India", region: regionOf(fields.country ?? "India"), amountUsdMn: amountUsdMn(fields.amount),
+          sources: [{ kind: "news", url: article.url, title: article.title, seenAt: now.toISOString() }],
         };
         // A roundup row and a single story about one company are one round: keep the fuller facts of both.
         const earlier = found.get(key);
@@ -307,7 +309,9 @@ export async function runRadar(providers: RadarProviders, store: RadarStore, opt
       const merged = mergeCompanies(stored, company);
       if (JSON.stringify(merged) !== JSON.stringify(stored)) {
         store.update(merged);
-        result.updated.push(merged);
+        // Being seen in one more place is recorded, but only new facts count as gaining detail.
+        const facts = ({ sources: _sources, ...rest }: FundedCompany) => JSON.stringify(rest);
+        if (facts(merged) !== facts(stored)) result.updated.push(merged);
       }
       continue;
     }

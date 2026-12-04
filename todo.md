@@ -11,8 +11,10 @@ Each step is finished and checked before the next begins.
 
 - [x] **1. Clear out.** LinkedIn hiring check removed. Websites are now found without a search service
       (likely domains are tried and accepted only when the page names the company and its line of business):
-      live on 12 known companies it found 7, none wrong. Exa stays for funding news until step 4 replaces it.
-- [ ] **2. One data model** for a round from any source, with country, region and dollars.
+      live on 12 known companies it found 6, none wrong. Exa stays for funding news until step 4 replaces it.
+- [x] **2. One data model** for a round from any source: country, region, the amount in US dollars (read from
+      dollars, euros, pounds, rupees and others at rough rates), and every place the round was seen. A filing's
+      amount outranks a news figure, which outranks a post's claim. The 38 stored companies load in the new shape.
 - [ ] **3. SEC Form D collector** (US filings, free, structured).
 - [ ] **4. News RSS collector** (regional feeds, word filter, small model). Removes Exa.
 - [ ] **5. Founder funding announcements on X.**

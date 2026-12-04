@@ -108,6 +108,7 @@ export const Round = z.object({
   sector: z.enum(SECTORS).catch("other"),
   announcedOn: optional(30),
   city: optional(80),
+  country: optional(60),
   website: optional(200),
   sourceId: z.string(),
   quote: z.string().trim().min(10).max(400),
@@ -116,7 +117,28 @@ export type Round = z.infer<typeof Round>;
 
 export const Extraction = z.object({ rounds: z.array(z.unknown()).max(60) });
 
-export type FundedCompany = Omit<Round, "sourceId"> & { key: string; sourceUrl: string; sourceTitle: string; publishedDate: string | null };
+/** Where a round was seen. A company seen in several places keeps one entry per place. */
+export type SourceKind = "news" | "filing" | "x";
+export type Sighting = { kind: SourceKind; url: string; title: string; seenAt: string };
+
+export const REGIONS = ["north-america", "europe", "india", "asia", "middle-east", "africa", "latin-america", "oceania", "unknown"] as const;
+export type Region = (typeof REGIONS)[number];
+
+/**
+ * One funded company, whatever told us about it: a news article, a regulatory filing or a post on X.
+ * `sourceUrl`, `sourceTitle` and `quote` are the best single piece of evidence; `sources` lists every place it was seen.
+ */
+export type FundedCompany = Omit<Round, "sourceId" | "country"> & {
+  key: string;
+  sourceUrl: string;
+  sourceTitle: string;
+  publishedDate: string | null;
+  country: string | null;
+  region: Region;
+  /** The round in millions of US dollars, when the amount can be read. */
+  amountUsdMn: number | null;
+  sources: Sighting[];
+};
 
 export const companyKey = (name: string) => name.toLowerCase().replace(/\b(pvt|private|ltd|limited|inc|technologies|labs)\b\.?/g, "").replace(/[^a-z0-9]/g, "");
 
@@ -128,19 +150,26 @@ export function sameCompany(a: string, b: string) {
   return short.join("").length >= 4 && short.every((word, i) => word === long[i]);
 }
 
-const AMOUNT = /(?<![a-z])(us\$|\$|usd|rs\.?|inr|₹)?\s*(\d[\d,]*(?:\.\d+)?)\s*-?\s*(crores?|cr|lakhs?|lacs?|million|mn|mln|m|billion|bn|b|k|thousand)?(?![a-z0-9])/gi;
+/** Rough US dollars per unit of each currency. Good enough to size a round; not for accounting. */
+export const USD_PER: Record<string, number> = { usd: 1, eur: 1.08, gbp: 1.27, cad: 0.73, aud: 0.66, sgd: 0.75, chf: 1.13, jpy: 0.0067, aed: 0.27, inr: USD_MN_PER_CRORE / 10 };
+const SIGNS: [RegExp, string][] = [
+  [/^(?:us\$|\$|usd|dollars?)$/, "usd"], [/^(?:€|eur|euros?)$/, "eur"], [/^(?:£|gbp|pounds?)$/, "gbp"], [/^(?:rs\.?|inr|₹|rupees?)$/, "inr"],
+  [/^(?:c\$|ca\$|cad)$/, "cad"], [/^(?:a\$|au\$|aud)$/, "aud"], [/^(?:s\$|sgd)$/, "sgd"], [/^chf$/, "chf"], [/^(?:¥|jpy|yen)$/, "jpy"], [/^aed$/, "aed"],
+];
+const currencyOf = (sign: string) => SIGNS.find(([pattern]) => pattern.test(sign.toLowerCase()))?.[1] ?? null;
+const AMOUNT = /(?<![a-z])(us\$|c\$|ca\$|a\$|au\$|s\$|\$|usd|€|eur|£|gbp|rs\.?|inr|₹|cad|aud|sgd|chf|¥|jpy|aed)?\s*(\d[\d,]*(?:\.\d+)?)\s*-?\s*(crores?|cr|lakhs?|lacs?|million|mn|mln|m|billion|bn|b|k|thousand)?(?![a-z0-9])(?:\s*(usd|dollars?|eur|euros?|gbp|pounds?|inr|rupees?|cad|aud|sgd|chf|yen|jpy|aed)(?![a-z]))?/gi;
 
-/** Money amounts in a text, in millions of US dollars, with where each one starts. */
+/** Every sum of money in the text, as millions of US dollars, with where it starts. */
 export function findAmounts(text: string): { index: number; usdMn: number }[] {
   const found: { index: number; usdMn: number }[] = [];
   for (const m of text.matchAll(AMOUNT)) {
-    const currency = (m[1] ?? "").toLowerCase();
     const unit = (m[3] ?? "").toLowerCase();
     const value = Number(m[2]!.replace(/,/g, ""));
     const rupeeUnit = /^(cr|lakh|lac)/.test(unit);
+    // The currency may come before the number ("€5M") or after it ("5 million euros").
+    const currency = currencyOf(m[1] ?? "") ?? currencyOf(m[4] ?? "") ?? (rupeeUnit ? "inr" : null);
     // A bare number is not money; neither is "5 m" or "3 b" without a currency.
-    if (!Number.isFinite(value) || (!currency && !rupeeUnit && !/^(million|mn|mln|billion|bn)$/.test(unit))) continue;
-    const rupees = rupeeUnit || /^(rs|inr|₹)/.test(currency);
+    if (!Number.isFinite(value) || (!currency && !/^(million|mn|mln|billion|bn)$/.test(unit))) continue;
     let millions: number; // of the stated currency
     if (unit.startsWith("cr")) millions = value * 10;
     else if (/^(lakh|lac)/.test(unit)) millions = value / 10;
@@ -148,7 +177,7 @@ export function findAmounts(text: string): { index: number; usdMn: number }[] {
     else if (/^(billion|bn|b)$/.test(unit)) millions = value * 1000;
     else if (/^(k|thousand)$/.test(unit)) millions = value / 1000;
     else millions = value / 1e6;
-    found.push({ index: m.index + m[0].search(/\S/), usdMn: rupees ? (millions / 10) * USD_MN_PER_CRORE : millions });
+    found.push({ index: m.index + m[0].search(/\S/), usdMn: Math.round(millions * USD_PER[currency ?? "usd"]! * 1e4) / 1e4 });
   }
   return found;
 }
@@ -302,20 +331,76 @@ export function statedDate(value: string | null | undefined, pageText: string): 
  * stage (on a tie, a single story beats a roundup, then the first stays);
  * every other field takes whichever report states more.
  */
+const COUNTRIES: [Region, RegExp][] = [
+  ["india", /^(?:india|bharat)$/],
+  ["north-america", /^(?:usa?|u\.s\.a?\.?|united states(?: of america)?|america|canada|mexico)$/],
+  ["europe", /^(?:uk|u\.k\.|united kingdom|england|scotland|wales|ireland|germany|france|spain|portugal|italy|netherlands|belgium|luxembourg|switzerland|austria|sweden|norway|denmark|finland|iceland|estonia|latvia|lithuania|poland|czech(?:ia| republic)|slovakia|hungary|romania|bulgaria|greece|croatia|slovenia|serbia|ukraine|cyprus|malta)$/],
+  ["middle-east", /^(?:uae|united arab emirates|saudi arabia|ksa|israel|qatar|bahrain|kuwait|oman|jordan|lebanon|turkey|türkiye|egypt)$/],
+  ["africa", /^(?:nigeria|kenya|south africa|ghana|ethiopia|rwanda|uganda|tanzania|senegal|morocco|tunisia|algeria|ivory coast|côte d'ivoire|cameroon|zambia|zimbabwe)$/],
+  ["latin-america", /^(?:brazil|argentina|chile|colombia|peru|uruguay|ecuador|venezuela|bolivia|paraguay|costa rica|panama|guatemala|dominican republic)$/],
+  ["oceania", /^(?:australia|new zealand)$/],
+  ["asia", /^(?:china|japan|south korea|korea|singapore|indonesia|vietnam|thailand|malaysia|philippines|pakistan|bangladesh|sri lanka|nepal|taiwan|hong kong|cambodia|myanmar|kazakhstan|uzbekistan)$/],
+];
+
+/** The part of the world a country is in. Anything unrecognised is "unknown", never a guess. */
+export function regionOf(country: string | null | undefined): Region {
+  const name = (country ?? "").trim().toLowerCase();
+  return COUNTRIES.find(([, pattern]) => pattern.test(name))?.[0] ?? "unknown";
+}
+
+type Legacy = Partial<FundedCompany> & Pick<FundedCompany, "company" | "key" | "sourceUrl">;
+
+/**
+ * Fills in fields a stored record may lack. Records saved before Scout went global have no country
+ * or sources: they all came from Indian startup news, so they are read as Indian news sightings.
+ */
+export function completeCompany(raw: Legacy, seenAt: string): FundedCompany {
+  const legacy = raw.sources === undefined;
+  const country = raw.country ?? (legacy ? "India" : null);
+  return {
+    whatItDoes: null, stage: "unknown", amount: null, investors: [], founders: [], sector: "other", announcedOn: null, city: null, website: null,
+    quote: "", sourceTitle: raw.sourceUrl, publishedDate: null,
+    ...raw,
+    country,
+    region: raw.region ?? regionOf(country),
+    amountUsdMn: raw.amountUsdMn ?? amountUsdMn(raw.amount),
+    sources: raw.sources ?? [{ kind: "news", url: raw.sourceUrl, title: raw.sourceTitle ?? raw.sourceUrl, seenAt }],
+  };
+}
+
+/** How much a single sighting can be trusted for the facts of a round: a filing states them, a post only claims them. */
+const TRUST: Record<SourceKind, number> = { filing: 2, news: 1, x: 0 };
+/** A record saved before sightings existed came from a news article. */
+const kindOf = (c: FundedCompany): SourceKind => c.sources?.[0]?.kind ?? "news";
+
+/**
+ * One record from two sightings of the same company. The stage and the quoted evidence come from the
+ * sighting that states a stage (then the more detailed one); every other field takes the fuller value.
+ */
 export function mergeCompanies(a: FundedCompany, b: FundedCompany): FundedCompany {
-  const rank = (c: FundedCompany) => (c.stage !== "unknown" ? 2 : 0) + (isRoundup({ title: c.sourceTitle }) ? 0 : 1);
+  const rank = (c: FundedCompany) => (c.stage !== "unknown" ? 4 : 0) + (isRoundup({ title: c.sourceTitle }) ? 0 : 2) + (kindOf(c) === "news" ? 1 : 0);
   const [main, extra] = rank(b) > rank(a) ? [b, a] : [a, b];
   const longer = (x: string[], y: string[]) => (y.length > x.length ? y : x);
+  // The amount is taken from the most trustworthy sighting that gives one.
+  const byTrust = [a, b].filter((c) => c.amount).sort((x, y) => TRUST[kindOf(y)] - TRUST[kindOf(x)]);
+  const amount = byTrust[0]?.amount ?? null;
+  const country = main.country ?? extra.country;
+  const sources = [...(a.sources ?? [])];
+  for (const sighting of b.sources ?? []) if (!sources.some((s) => s.url === sighting.url)) sources.push(sighting);
   return {
     ...main,
     key: a.key,
     whatItDoes: main.whatItDoes ?? extra.whatItDoes,
-    amount: main.amount ?? extra.amount,
+    amount,
+    amountUsdMn: amountUsdMn(amount) ?? byTrust[0]?.amountUsdMn ?? null,
     investors: longer(main.investors, extra.investors),
     founders: longer(main.founders, extra.founders),
     sector: main.sector !== "other" ? main.sector : extra.sector,
     announcedOn: main.announcedOn ?? extra.announcedOn,
     city: main.city ?? extra.city,
+    country,
+    region: regionOf(country) !== "unknown" ? regionOf(country) : (main.region ?? "unknown") !== "unknown" ? main.region : extra.region ?? "unknown",
     website: main.website ?? extra.website,
+    sources,
   };
 }
