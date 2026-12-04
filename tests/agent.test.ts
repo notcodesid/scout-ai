@@ -61,7 +61,7 @@ describe("agent loop", () => {
       { content: "1. Acme (London)\n2. Berlin Bio (Berlin)" },
     ]);
     const turn = await runAgent("p1", "who got funded in europe?", first.model, deps, memory);
-    expect(turn.messages).toEqual(["1. Acme (London)\n2. Berlin Bio (Berlin)"]);
+    expect(turn.messages).toEqual(["1. acme (london)\n2. berlin bio (berlin)"]);
     expect(turn.toolCalls).toEqual([{ name: "search_funded", args: { regions: ["europe"] } }]);
     // The tool result went back to the model before it answered.
     const toolMessage = (first.seen[1]!.messages as { role: string; content: string }[]).find((m) => m.role === "tool")!;
@@ -72,7 +72,7 @@ describe("agent loop", () => {
     const third = scripted([{ content: "You're a backend engineer." }]);
     await runAgent("p1", "what do you know about me?", third.model, deps, memory);
     const sent = third.seen[0]!.messages as { role: string; content: string }[];
-    expect(sent[0]!.content).toContain("What you know about this person: Backend engineer, Go.");
+    expect(sent[0]!.content).toContain("what you know about this person: Backend engineer, Go.");
     expect(sent.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["who got funded in europe?", "I'm a backend engineer, Go", "what do you know about me?"]);
     // Another person shares nothing.
     expect(memory.load("p2")).toEqual({ history: [], note: "" });
@@ -89,15 +89,31 @@ describe("agent loop", () => {
     expect(turn.messages).toEqual(["done"]);
   });
 
+  test("an email no tool returned sends the model back, and is removed if it insists", async () => {
+    const { memory, deps } = setup();
+    const fixed = scripted([
+      { content: "try hello@silentwaves.tech" },
+      call("1", "find_contacts", { company: "Acme" }),
+      { content: "best bet is hello@acme.dev" },
+    ]);
+    const turn = await runAgent("p5", "contacts for acme", fixed.model, deps, memory);
+    expect(turn.messages).toEqual(["best bet is hello@acme.dev"]);
+    const insists = scripted(Array.from({ length: AGENT_LIMITS.maxSteps }, () => ({ content: "email made@up.com" })));
+    expect((await runAgent("p6", "email?", insists.model, deps, memory)).messages).toEqual(["email (no verified email)"]);
+  });
+
   test("a model failure reaches the caller, so the bot can fall back to commands", async () => {
     const { memory, deps } = setup();
     await expect(runAgent("p4", "hi", async () => { throw new Error("429"); }, deps, memory)).rejects.toThrow("429");
   });
 });
 
-test("long replies are split into phone-sized messages without markdown", () => {
-  const parts = splitReply(`**Top picks**\n\n${"a".repeat(600)}\n\n${"b".repeat(600)}`, 900);
-  expect(parts).toHaveLength(2);
-  expect(parts[0]!.startsWith("Top picks")).toBe(true);
-  expect(parts.every((p) => p.length <= 900)).toBe(true);
+test("replies go out as short lowercase bubbles without markdown", () => {
+  expect(splitReply("**Top picks**\n\n1. Pangram - $50M Series A\n\n- Email: Max@Pangram.com (a guess)")).toEqual([
+    "top picks", "1. pangram - $50m series a", "email: max@pangram.com (a guess)",
+  ]);
+  const long = splitReply(`${"a".repeat(400)}\n${"b".repeat(400)}`, 700);
+  expect(long).toEqual(["a".repeat(400), "b".repeat(400)]);
+  // A drafted email is one paragraph of several lines and stays one bubble to copy.
+  expect(splitReply("Hi Max,\nSaw the round.\nBest,\nSid")).toEqual(["hi max,\nsaw the round.\nbest,\nsid"]);
 });

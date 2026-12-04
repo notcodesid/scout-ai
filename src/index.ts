@@ -9,7 +9,7 @@ import { reply, type Ask } from "./daily/command.ts";
 import { openStores } from "./daily/pipeline.ts";
 import { buildReport, type Funded } from "./daily/report.ts";
 import { companyKey } from "./radar/contracts.ts";
-import { ChatMemory, liveChatModel, runAgent, type ChatModel } from "./agent/agent.ts";
+import { ChatMemory, liveChatModel, runAgent, splitReply, typingPauseMs, type ChatModel } from "./agent/agent.ts";
 import { fetchPage, hasMail } from "./contact.ts";
 
 const { WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET } = process.env;
@@ -67,7 +67,7 @@ async function answer(person: string, text: string) {
   try {
     if (FORGET.test(text.trim())) {
       memory.forget(person);
-      return ["Done, I've forgotten our chat and what you told me about yourself."];
+      return ["done, i've forgotten our chat and what you told me about yourself"];
     }
     return (await runAgent(person, text, model, { stores, live: { page: fetchPage, hasMail } }, memory)).messages;
   } catch (error) {
@@ -96,7 +96,12 @@ for await (const [space, message] of app.messages) {
   void space.responding(async () => {
     // Memory is per person, not per chat (Spectrum best practice).
     const person = `${message.platform}:${message.sender?.id ?? space.id}`;
-    for (const part of await answer(person, text)) await space.send(part);
+    // Every text goes out lowercase and in short bubbles, the fixed-command replies included.
+    const bubbles = (await answer(person, text)).flatMap((part) => splitReply(part));
+    for (const [i, bubble] of bubbles.entries()) {
+      if (i > 0) await Bun.sleep(typingPauseMs(bubble));
+      await space.send(bubble);
+    }
     console.log(`out ${message.platform}`);
   }).catch((error: unknown) => {
     console.log(`turn failed ${error instanceof Error ? error.name : "Error"}`);
