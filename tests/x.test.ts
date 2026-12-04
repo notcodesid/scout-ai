@@ -64,6 +64,17 @@ test("a post from anywhere is kept, with where the job is", () => {
   expect(lead(tweet("We're hiring a founding engineer for our startup. DM me.", { location: "" }))).toMatchObject({ place: null, region: "unknown" });
 });
 
+test("spam rings, career news, hot takes and commission gigs are not openings", () => {
+  const ring = ["a1", "a2", "a3"].map((userName) => tweet("I’m hiring dev for my startup, DM me. Founding engineer role.", { userName }));
+  const { leads, dropped: why } = leadsFromTweets([...ring, tweet(founderPost, { userName: "asha" })], now);
+  expect(leads.map((l) => l.handle)).toEqual(["asha"]);
+  expect(why["same text from several accounts"]).toBe(3);
+  expect(dropped(tweet("Some personal news: I'm joining Kiln as its first VP of Design. We're hiring designers at our startup."))).toBe("no hiring intent");
+  expect(dropped(tweet("Hot take: your founding designer shouldn't come from an agency. We're hiring a founding designer at my startup."))).toBe("no hiring intent");
+  expect(dropped(tweet("“Hi! We're hiring an engineer at a top startup. Interested?” Dream on."))).toBe("no hiring intent");
+  expect(dropped(tweet("i’m hiring. Marketer / Dropshipper for my startup. Compensation: N5,000/sale. Remote."))).toBe("not a startup role");
+});
+
 test("role titles are read, clauses are not", () => {
   expect(lead(tweet("I am hiring a Head of Inside Sales at Kiln, Bengaluru office. DM me.")).role).toBe("Head of Inside Sales");
   expect(lead(tweet("Hiring 2 Growth Interns at Kiln, Bangalore. Seed stage startup, our team is six people.")).role).toBe("Growth Interns");

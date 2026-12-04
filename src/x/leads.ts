@@ -78,6 +78,17 @@ export function leadsFromTweets(tweets: Tweet[], now: Date, hours = X_LIMITS.hou
     seenText.add(repeat);
     byPost.set(verdict.lead.id, verdict.lead);
   }
+  // The same words from several accounts are a spam ring, not several companies.
+  const copies = new Map<string, Set<string>>();
+  for (const lead of byPost.values()) {
+    const text = sameText(lead.text);
+    copies.set(text, (copies.get(text) ?? new Set()).add(lead.handle));
+  }
+  for (const [id, lead] of byPost) {
+    if ((copies.get(sameText(lead.text))?.size ?? 0) < 2) continue;
+    byPost.delete(id);
+    dropped["same text from several accounts"] = (dropped["same text from several accounts"] ?? 0) + 1;
+  }
   // Someone passing on three or more openings in one window runs a job feed, not a team.
   const shares = new Map<string, number>();
   for (const lead of byPost.values()) if (lead.poster === "shared") shares.set(lead.handle, (shares.get(lead.handle) ?? 0) + 1);

@@ -32,13 +32,15 @@ Each step is finished and checked before the next begins.
       The first version kept 7 of which 2 were right; memories, quotations, advice, funds and investors are now
       dropped. Limits: wording outside the patterns is missed (most real announcements in the sample still were),
       and a company named only by its handle keeps the handle's spelling.
-- [ ] **6. Hiring on X, global, around known founders.** Built and unit-tested, NOT yet verified live: the X API
-      key ran out of credits (twitterapi.io answers 402) during the first live run. What is in place: the India
-      filter is gone and every lead records where the job is, its region and whether it is remote; search queries
-      use the wording founders and small teams use; accounts of all funded companies are read ten per search;
-      founders who announce a round on X are added automatically. Offline, the new filter kept 28 leads from 478
-      saved posts (13 India, 11 North America, 1 Europe, 3 unplaced). To finish: add credits, run
-      `bun run xleads`, and check the leads by hand.
+- [x] **6. Hiring on X, global, around known founders.** The India filter is gone; every lead records where the
+      job is, its region and whether it is remote. Accounts of all funded companies are read ten per search, and
+      founders who announce a round on X are added automatically. Live (72 hours, 49 searches, no failures):
+      250 posts from keyword search. The first pass kept 42, of which about 26 were genuine openings on a hand
+      check (59%); after filtering spam rings, career news, hot takes and commission gigs it keeps 29, of which
+      23 are clearly genuine (79%) and 4 more are borderline. Known accounts (39 accounts at 24 funded
+      companies, 11 watched founders) gave 3 more. Limits: accounts are proven for only 24 of 121 funded
+      companies, and each run looks up just a few more because the X API is slow; "team" posts are weaker
+      evidence than founder posts.
 - [ ] **7. Report and chat** with a region filter.
 - [ ] **8. Measure, document, PR.**
 
