@@ -5,16 +5,18 @@
   "type": "module",
   "scripts": {
     "start": "bun src/index.ts",
+    "serve": "bun src/serve.ts",
     "dev": "bun --watch src/index.ts",
     "daily": "bun src/daily/cli.ts",
     "radar": "bun src/radar/cli.ts",
-    "hiring": "bun src/hiring/cli.ts",
+    "filings": "bun src/radar/sec-cli.ts",
     "xleads": "bun src/x/cli.ts",
+    "contact": "bun src/contact-cli.ts",
+    "chat": "bun src/agent/cli.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"
   },
   "dependencies": {
-    "exa-js": "^2.25.0",
     "openai": "^7.34.0",
     "remove-markdown": "^0.8.0",
     "spectrum-ts": "^12.10.1",

@@ -1,9 +1,11 @@
 # scout — agent instructions
 
-Scout does two things and should stay that way: it finds Indian startups that just raised (`src/radar/`), and it
-finds who is hiring right now (`src/x/` on X, `src/hiring/` on LinkedIn). `src/daily/` runs both and builds the
+Scout does two things and should stay that way: it finds startups worldwide that just raised (`src/radar/`: news RSS feeds and SEC filings), and it
+finds who is hiring right now on X (`src/x/`). `src/daily/` runs both and builds the
 report. `src/index.ts` is the chat front end, a [Spectrum](https://photon.codes/docs/spectrum-ts) app (pinned to
-`spectrum-ts@^12.10.1`) on iMessage and WhatsApp that answers `funded`, `hiring` and `all` from the stored report.
+`spectrum-ts@^12.10.1`) on iMessage and WhatsApp. With a model key it is a chat agent (`src/agent/`) that answers
+questions about funded startups and how to reach them from the stored data, and drafts cold emails the person sends
+themselves; without one it answers `funded`, `hiring`, `all` and `contact N`.
 Do not add a web UI or other agents without being asked. See `README.md` for commands.
 
 ## Working in this project

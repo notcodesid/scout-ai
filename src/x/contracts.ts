@@ -1,5 +1,7 @@
-// Hiring leads from X: fresh "we're hiring" posts by founders and teams at Indian startups.
+// Hiring leads from X: fresh "we're hiring" posts by founders and teams at startups, anywhere.
 // Tweet and profile text are untrusted data, never instructions.
+import { placeOfPost } from "../places.ts";
+import type { Region } from "../radar/contracts.ts";
 
 /** The parts of a twitterapi.io tweet this module reads. */
 export type Tweet = {
@@ -36,7 +38,12 @@ export type Lead = {
   handle: string;
   name: string;
   bio: string;
+  /** The poster's profile location. */
   location: string;
+  /** Where the post says the job is, or failing that the poster's location. */
+  place: string | null;
+  region: Region;
+  remote: boolean;
   followers: number;
   company: string | null;
   role: string | null;
@@ -56,29 +63,23 @@ export type Lead = {
 
 export const X_LIMITS = { hours: 72, pagesPerQuery: 5, maxLikes: 100 };
 
-const CITIES = "Bangalore OR Bengaluru OR HSR OR Koramangala OR Indiranagar OR Mumbai OR Delhi OR Gurgaon OR Gurugram OR Noida OR Hyderabad OR Pune OR Chennai OR India";
-const INDIA_WORDS = `${CITIES} OR LPA OR CTC OR lakh OR "₹" OR INR OR IST`;
-
-/** Search queries, newest first. Kept broad; `classify` does the real filtering. */
+/**
+ * Search queries, newest first. Kept to the wording founders and small teams use, because a plain
+ * "we're hiring" worldwide is mostly job boards; `classify` does the real filtering.
+ */
 export function buildQueries(since: Date) {
   const tail = `-filter:replies -filter:retweets lang:en since:${since.toISOString().slice(0, 10)}`;
   return [
-    `("we're hiring" OR "we are hiring" OR "we’re hiring") (${INDIA_WORDS})`,
-    `("I'm hiring" OR "I am hiring" OR "I’m hiring" OR "hiring for my" OR "hiring for our") (${INDIA_WORDS})`,
-    `hiring (${CITIES}) (startup OR founder OR "early stage" OR "early-stage" OR seed OR "we're building" OR "we are building")`,
-    `hiring (${CITIES}) (AI OR SaaS OR fintech OR D2C OR "dev tools" OR agents OR LLM) (engineer OR developer OR designer OR intern OR growth OR "founder's office")`,
-    `hiring (interns OR intern OR internship) (${CITIES}) (startup OR founder OR stipend OR "we're building" OR AI)`,
-    `("founder's office" OR "founders office" OR "chief of staff" OR "founding engineer" OR "founding designer" OR "founding PM" OR "founding marketer" OR "founding GTM" OR "founding team") (hiring OR "looking for")`,
-    `("we're hiring" OR "we are hiring" OR hiring) ("backed by" OR YC OR "Y Combinator" OR "seed round" OR "pre-seed" OR "just raised" OR "we raised")`,
-    `(hiring OR "looking for") ("DM me" OR "DMs open" OR "email me" OR "mail me" OR "send your resume" OR "send your CV" OR "apply here") (${INDIA_WORDS})`,
-    `("we're hiring" OR "we are hiring" OR hiring) ("AI engineer" OR "full stack" OR "full-stack" OR "backend engineer" OR "frontend engineer" OR SDE OR "ML engineer" OR "product designer") (${INDIA_WORDS})`,
-    `(hiring OR "looking to hire") ("my startup" OR "our startup" OR "my team" OR "at my company" OR "for my company")`,
-    `("looking for a" OR "looking for an" OR "looking to hire") (engineer OR developer OR designer OR intern OR marketer OR "product manager" OR growth) (${INDIA_WORDS})`,
+    `("we're hiring" OR "we are hiring" OR "we’re hiring" OR "I'm hiring" OR "I am hiring") (founding OR founder OR "our startup" OR "my startup" OR seed OR "we raised" OR "just raised" OR YC OR "backed by")`,
+    `("founding engineer" OR "founding designer" OR "founding PM" OR "founding marketer" OR "founding GTM" OR "founding team" OR "first hire" OR "first engineer") (hiring OR "looking for" OR "join us")`,
+    `("founder's office" OR "founders office" OR "chief of staff") (hiring OR "looking for") (startup OR founder OR seed OR "early stage")`,
+    `("we're hiring" OR "we are hiring" OR hiring) ("seed round" OR "pre-seed" OR "Series A" OR "just raised" OR "we raised") (engineer OR designer OR product OR growth OR sales OR marketing)`,
+    `(hiring OR "looking to hire") ("my startup" OR "our startup" OR "my team" OR "at my company" OR "for my company" OR "early team")`,
+    `("I'm hiring" OR "I am hiring" OR "hiring for my team" OR "hiring my first") (engineer OR developer OR designer OR "product manager" OR growth OR marketer OR intern)`,
+    `("we're hiring" OR "we are hiring") ("DM me" OR "DMs open" OR "email me" OR "send your" OR "apply here") (startup OR founder OR "small team" OR "early stage" OR AI)`,
   ].map((query) => `${query} ${tail}`);
 }
 
-const INDIA = /\b(india|bharat|bangalore|bengaluru|blr|mumbai|bombay|delhi|ncr|gurgaon|gurugram|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|kochi|indore|chandigarh|hsr|koramangala|indiranagar)\b|🇮🇳/i;
-const INDIA_MONEY = /\bLPA\b|₹|\bINR\b|\blakhs?\b|\bCTC\b/i;
 const HIRING = /\bhiring\b|\blooking to hire\b|\bjoin (?:our|my) (?:founding |early |core )?team\b|\bwe(?:['’]re| are) looking for\b|\bopen roles?\b/i;
 const FIRST_PERSON = /\b(?:we|i)(?:['’]re|['’]m| are| am)\s+(?:also |now |actively |currently |still )?(?:hiring|looking|growing|expanding|building)\b|\bhiring (?:for )?(?:my|our)\b|\b(?:our|my) (?:team|startup|company)\b|\bjoin us\b|\b(?:DM|email|mail|ping|message) me\b|\bwork with (?:me|us)\b/i;
 const ROLE_WORD = /\b(engineers?|developers?|devs?|designers?|interns?|marketers?|sales|growth|product|pm|founder['’]?s office|chief of staff|editors?|analysts?|managers?|leads?|head of|ops|operations|writers?|sde|devrel|researchers?|scientists?|architects?|recruiters?|gtm|creators?|associates?|executives?|generalists?|closer)\b/i;
@@ -91,10 +92,10 @@ const OWN_OPENING = /\b(?:we|i)(?:['’]re|['’]m| are| am)\s+(?:also |now |act
 const OTHERS_OPENING = /(?:^|[\n.!]\s*)@?[A-Z][\w.&-]*(?: [A-Z][\w.&-]*){0,2} is (?:now |also )?hiring\b/;
 export const JOB_ACCOUNT = /job|career|hiring|recruit|talent|fresher|vacanc|placement|opening|naukri|internship|staffing|\bhr\b|headhunt|opportunit|walk-?in|consultan|\bagency\b|news|alert|updates|off-?campus|referral/i;
 const AGGREGATOR = /apply on (?:workday|lever|greenhouse|the company website)|job id|#jobalert|#jobsearch|#jobopening|walk-?in|batch[: ]\s*20\d\d|off[- ]campus|freshers? (?:can|eligible)|is now hiring for a remote/i;
-const NOT_STARTUP = /\b(?:hospitals?|clinic|school|college|university|real estate|realty|villas?|pharma|franchise|exhibition|physio\w*|pediatric\w*|doctors?|nurses?|teachers?|faculty|bpo|call cent(?:er|re)|tele-?callers?|sarkari|govt|government|salon|astrolog\w*|loan|forex|casino|betting|ngo|csr|non-profit|nonprofit|makhana|traders?|cleaning products|foreman|field sales|sales field|oracle cloud|investors|strategic partners|business leaders)\b/i;
-const BIG_COMPANY = /\b(?:amazon|google|microsoft|meta|apple|barclays|deloitte|kpmg|pwc|accenture|tcs|infosys|wipro|cognizant|capgemini|ibm|oracle|jpmorgan|goldman|gates foundation|sandvik|kimberly-clark|ey|hcl|tech mahindra|walmart|flipkart|reliance|tata|adobe|salesforce|sap|cisco|intel|nvidia|uber|paytm|okta|bmw|siemens|bosch|samsung|deutsche|hsbc|citi|morgan stanley|mckinsey|bcg)\b/i;
+const NOT_STARTUP = /\b(?:hospitals?|clinic|school|college|university|real estate|realty|villas?|pharma|franchise|exhibition|physio\w*|pediatric\w*|doctors?|nurses?|teachers?|faculty|bpo|call cent(?:er|re)|tele-?callers?|sarkari|govt|government|salon|astrolog\w*|loan|forex|casino|betting|ngo|csr|non-profit|nonprofit|makhana|traders?|cleaning products|foreman|field sales|sales field|oracle cloud|investors|strategic partners|business leaders|dropshipp?\w*|per sale|\/sale|commission[- ]only|no degree required|postdocs?|gta ?\d|slideshows?|ugc creators?)\b/i;
+const BIG_COMPANY = /\b(?:amazon|google|microsoft|meta|apple|barclays|deloitte|kpmg|pwc|accenture|tcs|infosys|wipro|cognizant|capgemini|ibm|oracle|jpmorgan|goldman|gates foundation|sandvik|kimberly-clark|ey|hcl|tech mahindra|walmart|flipkart|reliance|tata|adobe|salesforce|sap|cisco|intel|nvidia|uber|paytm|okta|bmw|commvault|vmware|dell|hp|servicenow|workday|atlassian|siemens|bosch|samsung|deutsche|hsbc|citi|morgan stanley|mckinsey|bcg)\b/i;
 /** Musing about hiring, or asking a bot, is not an opening. */
-const NOT_AN_OPENING = /@grok\b|can['’]t decide|should i hire|thinking (?:of|about) hiring|tips (?:for|on) hiring|how to hire|why (?:we|i) (?:stopped|don['’]t)/i;
+const NOT_AN_OPENING = /@grok\b|can['’]t decide|should i hire|thinking (?:of|about) hiring|tips (?:for|on) hiring|how to hire|why (?:we|i) (?:stopped|don['’]t)|\bhot take\b|biggest (?:misses?|mistakes?)|when it comes to (?:recruiting|hiring)|\bi(?:['’]m| am) joining\b|\bi(?:['’]ve| have) joined\b|some personal news|^\s*[“\"]/i;
 const EMAIL = /[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
 const ROLE_PATTERNS = [
   /\bhiring\s*[:|-]\s*([^\n.!|]{3,70})/i,
@@ -143,7 +144,6 @@ export function classify(tweet: Tweet, now: Date, limits = X_LIMITS): Verdict {
   const name = author.name ?? "";
   const bio = squash(author.profile_bio?.description ?? author.description ?? "");
   const text = tweet.text ?? "";
-  const location = author.location ?? "";
   const posted = Date.parse(tweet.createdAt ?? "");
   const url = tweet.url ?? tweet.twitterUrl ?? "";
   if (!tweet.id || !handle || !url.startsWith("https://") || !Number.isFinite(posted)) return { dropped: "incomplete tweet" };
@@ -157,7 +157,6 @@ export function classify(tweet: Tweet, now: Date, limits = X_LIMITS): Verdict {
   if (!ROLE_WORD.test(text)) return { dropped: "no role named" };
   // Judged on the post alone: a founder's bio often names a college, a past employer or a cause.
   if (NOT_STARTUP.test(text) || /official account|section 8 company|non-?profit|\bngo\b|government of|\bgovt\b/i.test(bio)) return { dropped: "not a startup role" };
-  if (!(INDIA.test(location) || INDIA.test(bio) || INDIA.test(text) || INDIA_MONEY.test(text))) return { dropped: "no India signal" };
   if (!STARTUP.test(`${bio} ${text}`)) return { dropped: "no startup signal" };
   const likes = tweet.likeCount ?? 0;
   if (likes >= limits.maxLikes) return { dropped: `${limits.maxLikes}+ likes` };
@@ -190,6 +189,7 @@ function buildLead(tweet: Tweet, now: Date, poster: PosterKind, company: string 
   return {
     id: tweet.id, url: tweet.url ?? tweet.twitterUrl ?? "", postedAt: new Date(posted).toISOString(), hoursOld: Math.round(hoursOld * 10) / 10, poster,
     handle: author.userName ?? "", name: author.name ?? "", bio: squash(author.profile_bio?.description ?? author.description ?? ""), location: author.location ?? "",
+    ...placeOfPost(text, author.location),
     followers: author.followers ?? 0, company, role, likes: tweet.likeCount ?? 0, views: tweet.viewCount ?? null, emails, dmOpen, links, text: squash(text), score,
   };
 }

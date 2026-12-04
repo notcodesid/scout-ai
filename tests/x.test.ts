@@ -46,12 +46,33 @@ test("job boards, seekers, big employers, non-startups, musings and stale or pop
   expect(dropped(tweet("Be honest @grok, should my startup be hiring a senior dev in Bengaluru or two juniors?"))).toBe("no hiring intent");
   expect(dropped(tweet("We're hiring! Bengaluru. Come say hi."))).toBe("no role named");
   expect(dropped(tweet("We are hiring two physiotherapists and a clinic manager in Kolkata"))).toBe("not a startup role");
-  expect(dropped(tweet("We're hiring a Founding Engineer. Seed funded.", { location: "Berlin", profile_bio: { description: "Founder @acme" } }))).toBe("no India signal");
   expect(dropped(tweet("We're hiring Java engineers at Okta in Bengaluru. Building the platform team."))).toBe("large company");
   expect(dropped(tweet(founderPost, {}, { likeCount: 250 }))).toBe("100+ likes");
   expect(dropped(tweet(founderPost, {}, { createdAt: "Sun Nov 01 14:00:00 +0000 2026" }))).toBe("too old");
   expect(dropped(tweet(founderPost, { followers: 2, profile_bio: { description: "" } }))).toBe("empty new account");
   expect(dropped({ id: "", text: founderPost })).toBe("incomplete tweet");
+});
+
+test("a post from anywhere is kept, with where the job is", () => {
+  const berlin = lead(tweet("We're hiring a Founding Engineer. Seed funded.", { location: "Berlin", profile_bio: { description: "Founder @acme" } }));
+  expect(berlin).toMatchObject({ place: "Berlin", region: "europe", remote: false });
+  // The post's own words beat the profile.
+  const stated = lead(tweet("We're hiring a Founding Engineer at our startup. 📍 New York, in person. DM me.", { location: "Lisbon" }));
+  expect(stated).toMatchObject({ place: "New York, in person", region: "north-america" });
+  const remote = lead(tweet("I'm hiring a product designer for my startup. Fully remote, DM me.", { location: "Nairobi, Kenya" }));
+  expect(remote).toMatchObject({ remote: true, region: "africa", place: "Nairobi, Kenya" });
+  expect(lead(tweet("We're hiring a founding engineer for our startup. DM me.", { location: "" }))).toMatchObject({ place: null, region: "unknown" });
+});
+
+test("spam rings, career news, hot takes and commission gigs are not openings", () => {
+  const ring = ["a1", "a2", "a3"].map((userName) => tweet("I’m hiring dev for my startup, DM me. Founding engineer role.", { userName }));
+  const { leads, dropped: why } = leadsFromTweets([...ring, tweet(founderPost, { userName: "asha" })], now);
+  expect(leads.map((l) => l.handle)).toEqual(["asha"]);
+  expect(why["same text from several accounts"]).toBe(3);
+  expect(dropped(tweet("Some personal news: I'm joining Kiln as its first VP of Design. We're hiring designers at our startup."))).toBe("no hiring intent");
+  expect(dropped(tweet("Hot take: your founding designer shouldn't come from an agency. We're hiring a founding designer at my startup."))).toBe("no hiring intent");
+  expect(dropped(tweet("“Hi! We're hiring an engineer at a top startup. Interested?” Dream on."))).toBe("no hiring intent");
+  expect(dropped(tweet("i’m hiring. Marketer / Dropshipper for my startup. Compensation: N5,000/sale. Remote."))).toBe("not a startup role");
 });
 
 test("role titles are read, clauses are not", () => {
@@ -167,6 +188,13 @@ test("funded companies' accounts are looked up once, then their posts are read f
   expect(first.leads).toHaveLength(1);
   expect(first.leads[0]).toMatchObject({ handle: "asharao", poster: "founder", company: "Potterly", via: "account", funded: { company: "Potterly", stage: "seed", amount: "$2 Mn" } });
   expect(queries.at(-1)).toContain("(from:asharao OR from:potterly) -filter:retweets -filter:replies since:2026-11-11");
+  // Accounts of several companies share one search.
+  const other: FundedTarget = { ...kiln, key: "loomstack", company: "Loomstack", founders: [], website: "https://loomstack.dev/" };
+  store.save({ key: "loomstack", company: "Loomstack", checkedAt: now.toISOString(), accounts: [{ handle: "loomstack", name: "Loomstack", kind: "company", followers: 5, evidence: "profile links loomstack.dev" }] });
+  const before2 = queries.length;
+  await runAccountLeads([kiln, other], providers, store, { now });
+  expect(queries.length).toBe(before2 + 1);
+  expect(queries.at(-1)).toContain("(from:asharao OR from:potterly OR from:loomstack)");
   const before = queries.length;
   const second = await runAccountLeads([kiln], providers, store, { now });
   expect(second.resolved).toBe(0);

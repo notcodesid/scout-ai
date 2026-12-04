@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { unlinkSync } from "node:fs";
 import { RadarStore, dedupeStories, runRadar, storySubject, type RadarProviders } from "../src/radar/radar.ts";
-import { RADAR_LIMITS, Round, amountUsdMn, companyKey, isRoundup, mergeCompanies, rejectRound, sameCompany, statedDate, type Article, type FundedCompany } from "../src/radar/contracts.ts";
+import { RADAR_LIMITS, Round, amountUsdMn, companyKey, completeCompany, isRoundup, mergeCompanies, regionOf, rejectRound, sameCompany, statedDate, type Article, type FundedCompany } from "../src/radar/contracts.ts";
 
 const now = new Date("2026-11-12T00:00:00Z");
 const article: Article = {
@@ -68,6 +68,14 @@ test("a rerun reports only companies it has not surfaced before", async () => {
   expect(store.all()).toHaveLength(1);
 });
 
+test("a round too large to be early is dropped, whatever it is called", async () => {
+  const big: Article = { ...article, id: "a-big", url: "https://news.example.com/big", title: "Kiln Labs raises 1.2 billion dollar seed", text: "Kiln Labs raises 1.2 billion dollar seed. Kiln Labs has raised USD 1.2 billion in a seed round led by Fixture Ventures." };
+  const round = { ...kiln, sourceId: "a-big", amount: "USD 1.2 billion", quote: "Kiln Labs has raised USD 1.2 billion in a seed round led by Fixture Ventures" };
+  const result = await runRadar(providers([round], [big]), new RadarStore(":memory:"), { now, retryDelayMs: 0 });
+  expect(result.companies).toEqual([]);
+  expect(result.rejected).toEqual([{ company: "Kiln Labs", reason: "too large to be an early round (about 1200M US dollars)" }]);
+});
+
 test("a failing query or unreadable model output is reported, not fatal", async () => {
   const p = providers([kiln]);
   let calls = 0;
@@ -75,7 +83,7 @@ test("a failing query or unreadable model output is reported, not fatal", async 
     if (calls++ === 0) throw new Error("EXA_DOWN");
     return [article];
   };
-  const ok = await runRadar(p, new RadarStore(":memory:"), { now, retryDelayMs: 0 });
+  const ok = await runRadar(p, new RadarStore(":memory:"), { now, retryDelayMs: 0, queries: ["first source", "second source"] });
   expect(ok.failures).toHaveLength(1);
   expect(ok.fresh).toHaveLength(1);
 
@@ -297,25 +305,71 @@ test("six outlets plus a roundup cost two model calls and still yield the stage 
 });
 
 test("merging keeps the fuller value of every field", () => {
-  const base: FundedCompany = {
-    company: "Kiln Labs", key: "kiln", whatItDoes: null, stage: "unknown", amount: null, investors: [], founders: ["Asha Rao"], sector: "other",
+  const base = completeCompany({
+    company: "Kiln Labs", key: "kiln", whatItDoes: null, stage: "unknown", amount: null, investors: [], founders: ["Asha Rao"], sector: "other", country: null,
     announcedOn: null, city: null, website: null, quote: "Kiln Labs raised $2 Mn from Fixture Ventures", sourceUrl: "https://a.example.com/weekly", sourceTitle: "Weekly funding roundup", publishedDate: null,
-  };
-  const rich: FundedCompany = {
-    ...base, stage: "seed", amount: "$2 Mn", investors: ["Fixture Ventures"], founders: ["Asha Rao", "Vikram Sethi"], sector: "consumer-brand", city: "Bengaluru", website: "kilnlabs.in",
-    announcedOn: "2026-11-05", quote: "Kiln Labs raised $2 Mn in a seed round", sourceUrl: "https://b.example.com/kiln", sourceTitle: "Kiln Labs raises $2 Mn",
-  };
-  // The order the pages were read in does not matter.
-  expect(mergeCompanies(base, rich)).toEqual(rich);
-  expect(mergeCompanies(rich, base)).toEqual(rich);
+    sources: [{ kind: "news", url: "https://a.example.com/weekly", title: "Weekly funding roundup", seenAt: "2026-11-06" }],
+  }, "2026-11-06");
+  const rich = completeCompany({
+    ...base, stage: "seed", amount: "$2 Mn", amountUsdMn: 2, investors: ["Fixture Ventures"], founders: ["Asha Rao", "Vikram Sethi"], sector: "consumer-brand", city: "Bengaluru", country: "India", region: "india",
+    website: "kilnlabs.in", announcedOn: "2026-11-05", quote: "Kiln Labs raised $2 Mn in a seed round", sourceUrl: "https://b.example.com/kiln", sourceTitle: "Kiln Labs raises $2 Mn",
+    sources: [{ kind: "news", url: "https://b.example.com/kiln", title: "Kiln Labs raises $2 Mn", seenAt: "2026-11-05" }],
+  }, "2026-11-05");
+  // The order the pages were read in does not matter, apart from the order the sightings are listed in.
+  const { sources: _a, ...forward } = mergeCompanies(base, rich);
+  const { sources: _b, ...backward } = mergeCompanies(rich, base);
+  const { sources: _c, ...richFacts } = rich;
+  expect(forward).toEqual(richFacts);
+  expect(backward).toEqual(richFacts);
+  // Both places it was seen are kept, once each.
+  expect(mergeCompanies(base, rich).sources.map((s) => s.url)).toEqual(["https://a.example.com/weekly", "https://b.example.com/kiln"]);
+  expect(mergeCompanies(mergeCompanies(base, rich), rich).sources).toHaveLength(2);
   // A stated stage wins the quote and source even from a roundup; the other page still fills the gaps.
   const statedRoundup = { ...base, stage: "seed" as const, quote: "Kiln Labs | Seed | $2 Mn" };
   const vagueStory = { ...rich, stage: "unknown" as const };
   expect(mergeCompanies(vagueStory, statedRoundup)).toMatchObject({
-    stage: "seed", quote: statedRoundup.quote, sourceUrl: base.sourceUrl, founders: ["Asha Rao", "Vikram Sethi"], sector: "consumer-brand", website: "kilnlabs.in", amount: "$2 Mn", city: "Bengaluru",
+    stage: "seed", quote: statedRoundup.quote, sourceUrl: base.sourceUrl, founders: ["Asha Rao", "Vikram Sethi"], sector: "consumer-brand", website: "kilnlabs.in", amount: "$2 Mn", amountUsdMn: 2, city: "Bengaluru", country: "India", region: "india",
   });
-  // Nothing better to add: unchanged.
-  expect(mergeCompanies(rich, { ...base, sector: "fintech", founders: [] })).toEqual(rich);
+  // Nothing better to add: the facts are unchanged.
+  const { sources: _d, ...same } = mergeCompanies(rich, { ...base, sector: "fintech", founders: [] });
+  expect(same).toEqual(richFacts);
+});
+
+test("a filing's amount outranks a news figure, and a post's claim ranks last", () => {
+  const seen = (kind: "news" | "filing" | "x", amount: string | null, stage: FundedCompany["stage"] = "unknown") => completeCompany({
+    company: "Kiln Labs", key: "kiln", amount, stage, country: "United States", sourceUrl: `https://${kind}.example.com/kiln`, sourceTitle: "Kiln Labs",
+    sources: [{ kind, url: `https://${kind}.example.com/kiln`, title: "Kiln Labs", seenAt: "2026-12-01" }],
+  }, "2026-12-01");
+  const merged = mergeCompanies(mergeCompanies(seen("x", "$5M"), seen("news", "$4.5 million", "seed")), seen("filing", "$4,250,000"));
+  expect(merged).toMatchObject({ amount: "$4,250,000", amountUsdMn: 4.25, stage: "seed", region: "north-america" });
+  expect(merged.sources.map((s) => s.kind)).toEqual(["x", "news", "filing"]);
+});
+
+test("money is read in several currencies, and countries map to regions", () => {
+  expect(amountUsdMn("€31 million")).toBeCloseTo(33.48, 2);
+  expect(amountUsdMn("£2.5m")).toBeCloseTo(3.175, 3);
+  expect(amountUsdMn("5 million euros")).toBeCloseTo(5.4, 2);
+  expect(amountUsdMn("$390K")).toBeCloseTo(0.39, 2);
+  expect(amountUsdMn("Rs 25 crore")).toBeCloseTo(3, 2);
+  expect(amountUsdMn("S$4M")).toBeCloseTo(3, 2);
+  expect(amountUsdMn("19012451 USD")).toBeCloseTo(19.01, 2);
+  expect(amountUsdMn("undisclosed")).toBeNull();
+  expect(amountUsdMn("5 m")).toBeNull();
+  expect([regionOf("USA"), regionOf("United Kingdom"), regionOf("India"), regionOf("Singapore"), regionOf("Nigeria"), regionOf("Brazil"), regionOf("UAE"), regionOf("Australia")])
+    .toEqual(["north-america", "europe", "india", "asia", "africa", "latin-america", "middle-east", "oceania"]);
+  expect(regionOf("Atlantis")).toBe("unknown");
+  expect(regionOf(null)).toBe("unknown");
+});
+
+test("records saved before Scout went global load as Indian news sightings", () => {
+  const store = new RadarStore(":memory:");
+  const db = (store as unknown as { db: Database }).db;
+  db.prepare("INSERT INTO funded VALUES(?,?,?)").run("kiln", JSON.stringify({
+    company: "Kiln Labs", key: "kiln", stage: "seed", amount: "Rs 25 crore", investors: [], quote: "Kiln Labs raised Rs 25 crore", sourceUrl: "https://a.example.com/kiln", sourceTitle: "Kiln Labs raises", publishedDate: null,
+  }), "2026-11-10T00:00:00.000Z");
+  expect(store.get("kiln")).toMatchObject({ country: "India", region: "india", amountUsdMn: 3, founders: [], sector: "other", sources: [{ kind: "news", url: "https://a.example.com/kiln", seenAt: "2026-11-10T00:00:00.000Z" }] });
+  expect(store.all()[0]).toMatchObject({ region: "india", firstSeen: "2026-11-10T00:00:00.000Z" });
+  store.close();
 });
 
 test("a thin stored company gains facts on a later run without being reported as new", async () => {

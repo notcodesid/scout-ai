@@ -78,6 +78,17 @@ export function leadsFromTweets(tweets: Tweet[], now: Date, hours = X_LIMITS.hou
     seenText.add(repeat);
     byPost.set(verdict.lead.id, verdict.lead);
   }
+  // The same words from several accounts are a spam ring, not several companies.
+  const copies = new Map<string, Set<string>>();
+  for (const lead of byPost.values()) {
+    const text = sameText(lead.text);
+    copies.set(text, (copies.get(text) ?? new Set()).add(lead.handle));
+  }
+  for (const [id, lead] of byPost) {
+    if ((copies.get(sameText(lead.text))?.size ?? 0) < 2) continue;
+    byPost.delete(id);
+    dropped["same text from several accounts"] = (dropped["same text from several accounts"] ?? 0) + 1;
+  }
   // Someone passing on three or more openings in one window runs a job feed, not a team.
   const shares = new Map<string, number>();
   for (const lead of byPost.values()) if (lead.poster === "shared") shares.set(lead.handle, (shares.get(lead.handle) ?? 0) + 1);
@@ -131,7 +142,7 @@ export function formatLead(lead: Lead, index: number) {
     `${index + 1}. ${lead.role ?? "role not stated"}${lead.company ? ` at ${lead.company}` : ""}  [${who}]`,
     ...(lead.funded ? [`   FUNDED: ${lead.funded.company} raised ${lead.funded.amount ?? "an undisclosed amount"} (${lead.funded.stage === "unknown" ? "stage not stated" : lead.funded.stage}) ${lead.funded.sourceUrl}`] : []),
     `   @${lead.handle} (${lead.name}; ${lead.followers} followers${lead.location ? `; ${lead.location}` : ""}) — ${lead.bio.slice(0, 110) || "no bio"}`,
-    `   ${Math.round(lead.hoursOld)}h old; ${lead.likes} likes${lead.views === null ? "" : `; ${lead.views} views`}`,
+    `   ${Math.round(lead.hoursOld)}h old; ${lead.likes} likes${lead.views === null ? "" : `; ${lead.views} views`}${lead.place ? `; ${lead.place}` : ""}${lead.remote ? "; remote" : ""}${lead.region && lead.region !== "unknown" ? ` [${lead.region}]` : ""}`,
     `   "${lead.text.slice(0, 220)}${lead.text.length > 220 ? "…" : ""}"`,
     `   Apply: ${apply}`,
     `   ${lead.url}`,
