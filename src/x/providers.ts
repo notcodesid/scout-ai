@@ -1,8 +1,17 @@
 import type { Tweet } from "./contracts.ts";
 import type { XProviders } from "./leads.ts";
+import { nitterXProviders } from "./nitter.ts";
+
+/**
+ * The X source for a run. Free Nitter mirrors by default; X_SOURCE=twitterapi uses the paid
+ * twitterapi.io (TWITTERAPI_KEY) instead.
+ */
+export function liveXProviders(): XProviders {
+  return process.env.X_SOURCE?.trim().toLowerCase() === "twitterapi" ? twitterApiXProviders() : nitterXProviders();
+}
 
 /** X search through twitterapi.io (TWITTERAPI_KEY). */
-export function liveXProviders(): XProviders {
+export function twitterApiXProviders(): XProviders {
   const key = process.env.TWITTERAPI_KEY?.trim();
   if (!key) throw new Error("TWITTERAPI_KEY_REQUIRED");
   // The API allows few requests per second on small plans: space calls out and wait out a 429.
