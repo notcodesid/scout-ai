@@ -1,5 +1,5 @@
 // X hiring leads: `bun run xleads [--hours 72] [--pages 5] [--no-radar] [--no-keyword] [--resolve-limit N] [--from tweets.json ...] [--all]`
-// Finds recent "we're hiring" posts on X from founders and teams at Indian startups.
+// Finds recent "we're hiring" posts on X from founders and teams at startups anywhere.
 // Read-only: it searches and prints; it never replies, follows or messages anyone.
 // Env: TWITTERAPI_KEY (twitterapi.io), XLEADS_DB (database path, default .data/radar.db),
 // XLEADS_GAP_MS (pause between API calls, default 5500).
@@ -39,7 +39,7 @@ if (args.includes("--all")) {
   radar.close();
   const accounts = new XAccountStore(dbPath);
   const run = await runX(targets, liveXProviders(), store, accounts, {
-    hours, pages, accounts: !args.includes("--no-radar"), keyword: !args.includes("--no-keyword"), resolveLimit: Number(value("--resolve-limit") ?? 50),
+    hours, pages, accounts: !args.includes("--no-radar"), keyword: !args.includes("--no-keyword"), resolveLimit: Number(value("--resolve-limit") ?? 15),
   });
   const { raw, ...summary } = run;
   await Bun.write(out, JSON.stringify({ ...summary, accounts: run.accounts && { ...run.accounts, raw: undefined, leads: run.accounts.leads.length }, knownAccounts: accounts.all() }, null, 2));

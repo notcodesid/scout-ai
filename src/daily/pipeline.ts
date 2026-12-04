@@ -83,7 +83,7 @@ export async function runDaily(stores: Stores, providers: DailyProviders, option
   });
 
   await stage("x", async () => {
-    const run = await runX(fundedTargets(stores.radar), providers.x(), stores.leads, stores.accounts, { hours: options.leadHours ?? 72, pages: options.xPages ?? 5, now });
+    const run = await runX(fundedTargets(stores.radar), providers.x(), stores.leads, stores.accounts, { hours: options.leadHours ?? 72, pages: options.xPages ?? 3, now, resolveLimit: options.limit ?? 15 });
     failures.push(...run.failures.map((f) => `x: ${f}`));
     return `${run.leads.length} hiring posts (${run.fresh.length} new, ${run.leads.filter((l) => l.funded).length} at funded companies)`;
   });

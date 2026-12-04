@@ -131,7 +131,7 @@ export function formatLead(lead: Lead, index: number) {
     `${index + 1}. ${lead.role ?? "role not stated"}${lead.company ? ` at ${lead.company}` : ""}  [${who}]`,
     ...(lead.funded ? [`   FUNDED: ${lead.funded.company} raised ${lead.funded.amount ?? "an undisclosed amount"} (${lead.funded.stage === "unknown" ? "stage not stated" : lead.funded.stage}) ${lead.funded.sourceUrl}`] : []),
     `   @${lead.handle} (${lead.name}; ${lead.followers} followers${lead.location ? `; ${lead.location}` : ""}) — ${lead.bio.slice(0, 110) || "no bio"}`,
-    `   ${Math.round(lead.hoursOld)}h old; ${lead.likes} likes${lead.views === null ? "" : `; ${lead.views} views`}`,
+    `   ${Math.round(lead.hoursOld)}h old; ${lead.likes} likes${lead.views === null ? "" : `; ${lead.views} views`}${lead.place ? `; ${lead.place}` : ""}${lead.remote ? "; remote" : ""}${lead.region && lead.region !== "unknown" ? ` [${lead.region}]` : ""}`,
     `   "${lead.text.slice(0, 220)}${lead.text.length > 220 ? "…" : ""}"`,
     `   Apply: ${apply}`,
     `   ${lead.url}`,

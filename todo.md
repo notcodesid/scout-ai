@@ -32,7 +32,13 @@ Each step is finished and checked before the next begins.
       The first version kept 7 of which 2 were right; memories, quotations, advice, funds and investors are now
       dropped. Limits: wording outside the patterns is missed (most real announcements in the sample still were),
       and a company named only by its handle keeps the handle's spelling.
-- [ ] **6. Hiring on X around a founder watch list;** India filter removed, location recorded.
+- [ ] **6. Hiring on X, global, around known founders.** Built and unit-tested, NOT yet verified live: the X API
+      key ran out of credits (twitterapi.io answers 402) during the first live run. What is in place: the India
+      filter is gone and every lead records where the job is, its region and whether it is remote; search queries
+      use the wording founders and small teams use; accounts of all funded companies are read ten per search;
+      founders who announce a round on X are added automatically. Offline, the new filter kept 28 leads from 478
+      saved posts (13 India, 11 North America, 1 Europe, 3 unplaced). To finish: add credits, run
+      `bun run xleads`, and check the leads by hand.
 - [ ] **7. Report and chat** with a region filter.
 - [ ] **8. Measure, document, PR.**
 

@@ -57,6 +57,7 @@ export function leadBlock(lead: Lead) {
   return [
     `${lead.role ?? "Hiring"}${lead.company ? ` at ${lead.company}` : ""}`,
     `@${lead.handle} (${who}) · ${age(lead.hoursOld)} · ${lead.likes} likes`,
+    [lead.place, lead.remote ? "remote" : ""].filter(Boolean).join(" · "),
     lead.funded ? `Funded: ${lead.funded.amount ?? "undisclosed"} (${stage(lead.funded.stage)})` : "",
     apply ? `Apply: ${apply}` : "",
     lead.url,

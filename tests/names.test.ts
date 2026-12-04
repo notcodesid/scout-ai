@@ -47,3 +47,15 @@ test("a website is accepted only when its page names the company", async () => {
   expect(await findWebsite({ company: "Cent" }, read)).toBeNull();
   expect(await findWebsite({ company: "Kilnworks" }, async () => { throw new Error("timeout"); })).toBeNull();
 });
+
+import { placeOfPost, regionOfPlace } from "../src/places.ts";
+
+test("a place is put in a region from its country, a well-known city or a US state", () => {
+  expect([regionOfPlace("Berlin"), regionOfPlace("Austin, TX"), regionOfPlace("Bengaluru, India"), regionOfPlace("Lagos"), regionOfPlace("São Paulo"), regionOfPlace("Dubai | Remote"), regionOfPlace("Sydney")])
+    .toEqual(["europe", "north-america", "india", "africa", "latin-america", "middle-east", "oceania"]);
+  expect(regionOfPlace("the internet")).toBe("unknown");
+  expect(regionOfPlace(null)).toBe("unknown");
+  expect(placeOfPost("Hiring a designer, based in London. Hybrid.", "Mumbai")).toEqual({ place: "London", region: "europe", remote: false });
+  expect(placeOfPost("Hiring engineers in Singapore and remote.", "")).toMatchObject({ place: "Singapore", region: "asia", remote: true });
+  expect(placeOfPost("Hiring a chief of staff, based in Yamanashi.", "Zurich, Switzerland")).toMatchObject({ place: "Yamanashi", region: "unknown" });
+});

@@ -8,8 +8,10 @@ export function liveXProviders(): XProviders {
   // The API allows few requests per second on small plans: space calls out and wait out a 429.
   const gap = Number(process.env.XLEADS_GAP_MS ?? 5500);
   let last = 0;
+  let outOfCredits = false;
   return {
     async search(query, cursor) {
+      if (outOfCredits) throw new Error("X API credits are used up");
       const url = `https://api.twitterapi.io/twitter/tweet/advanced_search?${new URLSearchParams({ query, queryType: "Latest", cursor })}`;
       for (let attempt = 0; ; attempt++) {
         await Bun.sleep(Math.max(0, last + gap - Date.now()));
@@ -18,6 +20,11 @@ export function liveXProviders(): XProviders {
         if (response.status === 429 && attempt < 3) {
           await Bun.sleep(gap * (attempt + 1));
           continue;
+        }
+        // Out of credits: every further call would fail the same way, so the rest of the run is refused at once.
+        if (response.status === 402) {
+          outOfCredits = true;
+          throw new Error("X API credits are used up (twitterapi.io answered 402); add credits to the account that owns the key");
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const body = (await response.json()) as { tweets?: Tweet[]; has_next_page?: boolean; next_cursor?: string };

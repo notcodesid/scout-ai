@@ -121,7 +121,7 @@ export class XAccountStore {
   }
 }
 
-export const ACCOUNT_LIMITS = { resolvePages: 2, postPages: 2, accountsPerCompany: 6, recheckDays: 14 };
+export const ACCOUNT_LIMITS = { resolvePages: 2, postPages: 2, accountsPerCompany: 6, accountsPerSearch: 10, recheckDays: 14 };
 
 /** Finds the company's accounts among the authors of recent posts that mention it. */
 export async function resolveAccounts(target: FundedTarget, providers: XProviders, now = new Date()) {
@@ -173,6 +173,7 @@ export async function runAccountLeads(
   const hours = options.hours ?? 72;
   const run: AccountRun = { raw: [], leads: [], requests: 0, resolved: 0, companiesWithAccounts: 0, accounts: 0, dropped: {}, failures: [] };
   const since = new Date(now.getTime() - hours * 3_600_000).toISOString().slice(0, 10);
+  const watched = new Map<string, { account: XAccount; target: FundedTarget }>();
   for (const target of targets) {
     let known = store.get(target.key);
     const stale = !known || now.getTime() - Date.parse(known.checkedAt) > ACCOUNT_LIMITS.recheckDays * 86_400_000;
@@ -187,25 +188,31 @@ export async function runAccountLeads(
     if (!known?.accounts.length) continue;
     run.companiesWithAccounts++;
     run.accounts += known.accounts.length;
-    const byHandle = new Map(known.accounts.map((a) => [a.handle.toLowerCase(), a]));
-    const query = `(${known.accounts.map((a) => `from:${a.handle}`).join(" OR ")}) -filter:retweets -filter:replies since:${since}`;
+    for (const account of known.accounts) watched.set(account.handle.toLowerCase(), { account, target });
+  }
+  // Read every known account's recent posts, several accounts per search, so the cost grows with the
+  // number of accounts divided by the batch size, not with the number of companies.
+  const handles = [...watched.keys()];
+  for (let i = 0; i < handles.length; i += ACCOUNT_LIMITS.accountsPerSearch) {
+    const batch = handles.slice(i, i + ACCOUNT_LIMITS.accountsPerSearch);
+    const query = `(${batch.map((handle) => `from:${watched.get(handle)!.account.handle}`).join(" OR ")}) -filter:retweets -filter:replies since:${since}`;
     let cursor = "";
     for (let page = 0; page < ACCOUNT_LIMITS.postPages; page++) {
       try {
         run.requests++;
         const result = await providers.search(query, cursor);
         for (const tweet of result.tweets) {
-          const account = byHandle.get((tweet.author?.userName ?? "").toLowerCase());
-          if (!account) continue;
+          const who = watched.get((tweet.author?.userName ?? "").toLowerCase());
+          if (!who) continue;
           run.raw.push(tweet);
-          const verdict = classifyKnown(tweet, now, account.kind === "team" ? "team" : "founder", target.company, hours);
+          const verdict = classifyKnown(tweet, now, who.account.kind === "team" ? "team" : "founder", who.target.company, hours);
           if ("dropped" in verdict) run.dropped[verdict.dropped] = (run.dropped[verdict.dropped] ?? 0) + 1;
-          else run.leads.push({ ...verdict.lead, poster: account.kind === "founder" ? "founder" : "team", funded: { company: target.company, stage: target.stage, amount: target.amount, sourceUrl: target.sourceUrl } });
+          else run.leads.push({ ...verdict.lead, poster: who.account.kind === "founder" ? "founder" : "team", funded: { company: who.target.company, stage: who.target.stage, amount: who.target.amount, sourceUrl: who.target.sourceUrl } });
         }
         if (!result.nextCursor || !result.tweets.length) break;
         cursor = result.nextCursor;
       } catch (error) {
-        run.failures.push(`posts ${target.company}: ${(error as Error).message.slice(0, 100)}`);
+        run.failures.push(`posts of ${batch.length} accounts: ${(error as Error).message.slice(0, 100)}`);
         break;
       }
     }
