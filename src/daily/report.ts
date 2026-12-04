@@ -105,7 +105,7 @@ export function reportMessages(report: Report, topic: Topic = "all", limit = LIM
   const where = report.regions.length ? ` in ${report.regions.map(regionName).join(", ")}` : "";
   if (topic !== "hiring") {
     messages.push(...(report.funded.length
-      ? pack(`Funded in the last ${report.fundedDays} days${where} (${report.funded.length}):`, report.funded.slice(0, limit).map(fundedBlock), report.funded.length - limit)
+      ? pack(`Funded in the last ${report.fundedDays} days${where} (${report.funded.length}):`, report.funded.slice(0, limit).map((c, i) => `${i + 1}. ${fundedBlock(c)}`), report.funded.length - limit)
       : [`No funding rounds found in the last ${report.fundedDays} days${where}.`]));
   }
   if (topic !== "funded") {

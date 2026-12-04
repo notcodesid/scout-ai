@@ -29,14 +29,25 @@ bun start               # the chat bot (iMessage, plus WhatsApp when its keys ar
 
 `bun run daily` flags:
 
-- `--skip radar,filings,announcements,websites,x` leave a stage out
+- `--skip radar,filings,announcements,websites,contacts,x` leave a stage out
 - `--stored` print what is already collected, with no searches
 - `--chat` also print the report as it would be texted
 - `--regions europe,india` and `--remote` narrow the report to parts of the world
 - `--funded-days 30`, `--lead-hours 72` how far back the report looks
-- `--limit 20` companies that get a website lookup per run
+- `--limit 20` companies that get a website lookup per run (twice as many get their site read for emails)
 
 Each part also runs alone: `bun run radar` (news), `bun run filings` (US SEC filings), `bun run xleads`.
+
+`bun run contact 3` (or `bun run contact Pangram`) shows how to reach a company from the funded list; `--live` reads its site again now.
+
+## Reaching a funded company
+
+The `websites` stage finds each company's site, first from the links in the article that reported its round, then by
+trying likely domains (`name.com`, `name.ai`, the company's country domain). The `contacts` stage reads the site's home,
+contact, about, team, careers and imprint pages and keeps the addresses on the company's own domain, labelled founder,
+staff, careers or general, with the page each came from. When no founder address is published, it suggests one in the
+company's own format (learned from a published founder or staff address, else `firstname@`), marked as a guess, and
+only when the domain receives mail. Nothing is sent or probed: check an address before writing to it.
 
 To keep it current, run `bun run daily` once a day (a cron line such as `30 13 * * * cd /path/to/scout && bun run daily`).
 A first full run takes around 20 minutes because the X API allows one request every few seconds.
@@ -50,6 +61,7 @@ A first full run takes around 20 minutes because the X API allows one request ev
 | `all` (or `digest`, `today`) | Both |
 | `funded europe`, `hiring india`, `all uk and india` | The same, narrowed to a part of the world |
 | `hiring us remote` | Hiring posts in North America, plus remote jobs from anywhere |
+| `contact 3`, `contact 2 europe`, `contact Pangram` | Founders, website and emails of that company from the funded list |
 | anything else | A short note on what to text |
 
 Places it understands: US/North America, Europe/UK, India, Asia, Middle East, Africa, Latin America, Australia.

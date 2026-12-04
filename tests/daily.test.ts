@@ -88,6 +88,11 @@ test("the daily run keeps going when a stage fails, and looks up missing website
     radar: () => { throw new Error("OPENROUTER_API_KEY_REQUIRED"); },
     filings: () => ({ search: async () => ({ hits: [], total: 0 }), filing: async () => "" }),
     site: async (url) => (read.push(url), url === "https://kilnworks.io/" ? "Kilnworks | Tools for potters" : null),
+    page: async () => null,
+    contacts: {
+      page: async (url) => (url === "https://kilnworks.io/contact" ? { url, html: `<a href="mailto:asha@kilnworks.io">Asha</a> hello@kilnworks.io` } : null),
+      hasMail: async () => true,
+    },
     x: () => ({
       search: async (query) => ({ nextCursor: null, tweets: query.includes("we're hiring") ? [{
         id: "t1", url: "https://x.com/asha/status/t1", createdAt: "Wed Dec 02 18:00:00 +0000 2026", likeCount: 3, viewCount: 50,
@@ -97,9 +102,11 @@ test("the daily run keeps going when a stage fails, and looks up missing website
     }),
   };
   const result = await runDaily(stores, providers, { now, xPages: 1 });
-  expect(result.stages.map((s) => [s.stage, s.ok])).toEqual([["radar", false], ["filings", true], ["announcements", true], ["websites", true], ["x", true]]);
+  expect(result.stages.map((s) => [s.stage, s.ok])).toEqual([["radar", false], ["filings", true], ["announcements", true], ["websites", true], ["contacts", true], ["x", true]]);
   expect(result.stages[3]!.note).toBe("1 of 1 missing websites found");
   expect(stores.radar.get("kilnworks")!.website).toBe("https://kilnworks.io/");
+  expect(result.stages[4]!.note).toBe("2 company sites read: 1 with published emails, 1 more with a likely founder address");
+  expect(stores.contacts.get("kilnworks")!.emails.map((e) => e.address)).toEqual(["asha@kilnworks.io", "hello@kilnworks.io"]);
   // Only the company without a website was looked up.
   expect(read.every((url) => url.includes("kilnworks"))).toBe(true);
   expect(result.failures[0]).toContain("OPENROUTER_API_KEY_REQUIRED");
@@ -107,8 +114,8 @@ test("the daily run keeps going when a stage fails, and looks up missing website
   // The founder's post is about a company on the radar, so it carries the round.
   expect(result.report.leads[0]!.funded).toMatchObject({ company: "Kilnworks" });
 
-  const skipped = await runDaily(stores, providers, { now, skip: ["radar", "filings", "announcements", "websites", "x"] });
-  expect(skipped.stages.map((s) => s.note)).toEqual(["skipped", "skipped", "skipped", "skipped", "skipped"]);
+  const skipped = await runDaily(stores, providers, { now, skip: ["radar", "filings", "announcements", "websites", "contacts", "x"] });
+  expect(skipped.stages.map((s) => s.note)).toEqual(["skipped", "skipped", "skipped", "skipped", "skipped", "skipped"]);
   expect(skipped.failures).toEqual([]);
   stores.close();
 });

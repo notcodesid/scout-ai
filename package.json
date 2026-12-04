@@ -10,6 +10,7 @@
     "radar": "bun src/radar/cli.ts",
     "filings": "bun src/radar/sec-cli.ts",
     "xleads": "bun src/x/cli.ts",
+    "contact": "bun src/contact-cli.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"
   },

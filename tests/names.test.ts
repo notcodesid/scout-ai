@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { coreKey, isAmbiguousName, isFounder, nameRegex } from "../src/names.ts";
-import { candidateSites, findWebsite } from "../src/website.ts";
+import { candidateSites, findWebsite, foreignDomain, websiteFromArticle } from "../src/website.ts";
 
 test("a company is recognised by its core name, as a whole word", () => {
   expect(nameRegex("Karta AI").test("Co-Founder @ Karta | Razorpay")).toBe(true);
@@ -24,6 +24,11 @@ test("likely home pages are tried in order, with the name's own ending first", (
   expect(candidateSites("Kilnworks")).toContain("https://getkilnworks.com/");
   expect(candidateSites("PowerUp Money")[0]).toBe("https://powerup.money/");
   expect(candidateSites("AI")).toEqual([]);
+  expect(candidateSites("Askel Healthcare", "Finland")).toContain("https://askel.fi/");
+  expect(foreignDomain("https://collegesports.in/", "United States")).toBe(true);
+  expect(foreignDomain("https://astrobase.in/", "India")).toBe(false);
+  expect(foreignDomain("https://acme.com/", "United States")).toBe(false);
+  expect(foreignDomain("https://acme.co.uk/", "United Kingdom")).toBe(false);
 });
 
 test("a website is accepted only when its page names the company", async () => {
@@ -58,4 +63,11 @@ test("a place is put in a region from its country, a well-known city or a US sta
   expect(placeOfPost("Hiring a designer, based in London. Hybrid.", "Mumbai")).toEqual({ place: "London", region: "europe", remote: false });
   expect(placeOfPost("Hiring engineers in Singapore and remote.", "")).toMatchObject({ place: "Singapore", region: "asia", remote: true });
   expect(placeOfPost("Hiring a chief of staff, based in Yamanashi.", "Zurich, Switzerland")).toMatchObject({ place: "Yamanashi", region: "unknown" });
+});
+
+test("finds the company's site among an article's links", () => {
+  const html = `<a href="https://techcrunch.com/x">TC</a> <a href="https://www.linkedin.com/company/pangram">in</a> <a href="https://www.pangram.com/about">Pangram</a> <a href="https://other.ai">Other</a>`;
+  expect(websiteFromArticle("Pangram", html, "https://www.siliconrepublic.com/a")).toBe("https://pangram.com/");
+  expect(websiteFromArticle("Askel Healthcare", `<a href="https://askel.fi">Askel</a>`, "https://eu-startups.com/a")).toBe("https://askel.fi/");
+  expect(websiteFromArticle("Edra", `<a href="https://alleywatch.com/edra">x</a>`, "https://www.alleywatch.com/r")).toBeNull();
 });

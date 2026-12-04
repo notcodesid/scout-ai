@@ -83,3 +83,13 @@ Each step is finished and checked before the next begins.
 - [ ] Have the bot text the user when something new appears, instead of only answering.
 - [ ] Test the chat bot on a real iMessage line and a real WhatsApp number.
 - [ ] Let a user narrow the report by role or city from chat.
+
+## Reaching funded companies
+
+- [x] **Websites from funding articles.** The article's links first, then likely domains, including the company's
+      country domain; a country domain of another country is rejected. Live: websites known for 71 of 142 funded
+      companies, up from 9; two wrong matches found by hand were removed and the rule that caught one was added.
+- [x] **Emails from company sites.** Live on 71 sites in 91 seconds: 44 publish at least one address on their own
+      domain (2 a founder's own, 1 a staff member's, 5 a careers address); 21 more get only a guessed founder address;
+      6 give nothing. Guesses are marked as guesses and are only made when the domain receives mail.
+- [ ] Websites for the other 71 companies: outlets that block automated readers (EU-Startups) hide the article links.

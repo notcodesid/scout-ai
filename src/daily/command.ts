@@ -1,6 +1,8 @@
 // The chat side: which texts ask for what, and what to send back. Pure and Spectrum-free so it
 // can be tested. It only reads what the daily run stored; it never searches or contacts anyone.
-import { reportMessages, type Report, type Topic } from "./report.ts";
+import { reportMessages, type Funded, type Report, type Topic } from "./report.ts";
+import { contactText, type Contacts } from "../contact.ts";
+import { companyKey } from "../radar/contracts.ts";
 
 import type { Region } from "../radar/contracts.ts";
 
@@ -27,6 +29,7 @@ export const HELP = [
   "• hiring — fresh \"we're hiring\" posts from founders",
   "Text one of those words, or \"all\" for both.",
   "Add a place to narrow it: \"funded europe\", \"hiring india\", \"hiring us remote\".",
+  "Text \"contact 3\" (or \"contact Pangram\") for how to reach a company from the funded list.",
 ].join("\n");
 
 export const NOTHING_YET = "Nothing collected yet. The daily run (bun run daily) fills this in.";
@@ -46,11 +49,47 @@ export function parseAsk(text: string): Ask | null {
   return leftover ? null : { topic: topic[0], regions, remote };
 }
 
+export type ContactAsk = { pick: number | null; name: string | null; regions: Region[] };
+
+/** "contact 3", "contact 2 europe", "email Pangram": a company from the funded list, by its number or name. */
+export function parseContact(text: string): ContactAsk | null {
+  const said = text.trim().toLowerCase().replace(/[’‘`]/g, "'").replace(/[\s?.!]+$/, "").replace(/\s+/g, " ");
+  const m = /^(?:contact|email|mail|reach|founders?)\s+(?:for\s+|of\s+)?(.+)$/.exec(said);
+  if (!m) return null;
+  const number = /^#?(\d{1,3})\b(.*)$/.exec(m[1]!);
+  if (number) {
+    const regions = PLACES.filter(([, pattern]) => pattern.test(number[2]!)).map(([region]) => region);
+    return { pick: Number(number[1]), name: null, regions };
+  }
+  return { pick: null, name: m[1]!.trim(), regions: [] };
+}
+
+/** The funded company a contact request means, from the report it was listed in. */
+export function pickCompany(ask: ContactAsk, report: Report): Funded | null {
+  if (ask.pick !== null) return report.funded[ask.pick - 1] ?? null;
+  const wanted = companyKey(ask.name ?? "");
+  if (!wanted) return null;
+  return report.funded.find((c) => companyKey(c.company) === wanted) ?? report.funded.find((c) => companyKey(c.company).startsWith(wanted) || wanted.startsWith(companyKey(c.company))) ?? null;
+}
+
 /** Which report the message asks for, or null when it is not a command. */
 export const topicOf = (text: string): Topic | null => parseAsk(text)?.topic ?? null;
 
 /** The messages to send back for any inbound text. `load` builds the stored report for the regions asked for; a throw means it could not be read. */
-export function reply(text: string, load: (ask: Ask) => Report): string[] {
+export function reply(text: string, load: (ask: Ask) => Report, contactsOf: (company: Funded) => Contacts | null = () => null): string[] {
+  const wantsContact = parseContact(text);
+  if (wantsContact) {
+    let report: Report;
+    try {
+      report = load({ topic: "funded", regions: wantsContact.regions, remote: false });
+    } catch {
+      return ["I couldn't read the stored report. Run bun run daily again."];
+    }
+    const company = pickCompany(wantsContact, report);
+    if (!company) return [wantsContact.pick !== null ? `There is no number ${wantsContact.pick} in the funded list (it has ${report.funded.length}). Text "funded" to see it.` : `I can't find "${wantsContact.name}" in the funded list. Text "funded" to see it.`];
+    const found = contactsOf(company);
+    return [found ? contactText(found) : `${company.company}${company.website ? ` · ${company.website}` : ""}\n${company.founders?.length ? `Founders: ${company.founders.join(", ")}\n` : ""}Its site hasn't been checked for emails yet; the next daily run will.`];
+  }
   const ask = parseAsk(text);
   if (!ask) return [HELP];
   let report: Report;
