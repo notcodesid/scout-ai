@@ -20,7 +20,12 @@ Each step is finished and checked before the next begins.
       rounds in 39 seconds; a rerun skipped all 574 in 2 seconds. Rounds on SAFEs and convertible notes count.
       Limits: a Form D gives no stage and no description, the people named are executives (usually but not always
       founders), and some kept companies are not startups (a few mining and services firms file under "Other").
-- [ ] **4. News RSS collector** (regional feeds, word filter, small model). Removes Exa.
+- [x] **4. News RSS collector.** The funding agent reads 21 outlets' feeds directly (US, Canada, Europe, India,
+      Asia, Africa, Middle East, Latin America, Oceania); a word filter picks the funding stories and only those
+      reach the model. Exa is removed. Live: 3 days of feeds gave 76 funding stories; the first 30 produced 18
+      verified rounds with no failures. Rounds above about $150M are dropped whatever they are called.
+      Limits: a run reads 30 stories (RADAR_MAX_ARTICLES), so a busy period needs more than one run; a few
+      outlets refuse automated readers (Crunchbase News, FinSMEs, e27) and are not included.
 - [ ] **5. Founder funding announcements on X.**
 - [ ] **6. Hiring on X around a founder watch list;** India filter removed, location recorded.
 - [ ] **7. Report and chat** with a region filter.
@@ -42,7 +47,7 @@ Each step is finished and checked before the next begins.
 
 ## Known limits
 
-- **Funding agent:** only finds rounds that Indian startup outlets write about. The stage a model reports is not
+- **Funding agent:** news covers rounds that the listed outlets write about; filings cover the US only. The stage a model reports is not
   checked against the page; founder names are only checked to appear on the page, so a reporter's byline can slip in.
   A run needs about 15 model calls; some free model tiers allow only 20 a day.
 - **X keyword search:** filtering is by wording. Measured once: about 88% of leads were right, and it caught roughly

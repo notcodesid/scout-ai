@@ -14,7 +14,6 @@
     "typecheck": "bunx tsc --noEmit"
   },
   "dependencies": {
-    "exa-js": "^2.25.0",
     "openai": "^7.34.0",
     "remove-markdown": "^0.8.0",
     "spectrum-ts": "^12.10.1",

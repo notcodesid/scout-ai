@@ -1,19 +1,13 @@
-import Exa from "exa-js";
 import OpenAI from "openai";
-import { createHash } from "node:crypto";
-import { publicURL } from "../shared.ts";
-import { INDIA_DOMAINS, RADAR_LIMITS, type Article } from "./contracts.ts";
+import { RADAR_LIMITS } from "./contracts.ts";
+import { fetchText, readFeeds } from "./feeds.ts";
 import type { RadarProviders } from "./radar.ts";
 
 /** A free OpenRouter model. Any OpenAI-compatible model works; set RESEARCH_MODEL to change it. */
 const DEFAULT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free";
 
 export function liveRadarProviders(): RadarProviders {
-  for (const name of ["EXA_API_KEY", "OPENROUTER_API_KEY"]) {
-    if (!process.env[name]?.trim()) throw new Error(`${name}_REQUIRED`);
-  }
-  const exa = new Exa(process.env.EXA_API_KEY);
-  const domains = process.env.RADAR_DOMAINS?.split(",").map((d) => d.trim()).filter(Boolean) ?? INDIA_DOMAINS;
+  if (!process.env.OPENROUTER_API_KEY?.trim()) throw new Error("OPENROUTER_API_KEY_REQUIRED");
   // The radar's own client: a long roundup can take over a minute to extract,
   // longer than the research client's timeout allows.
   const client = new OpenAI({
@@ -26,31 +20,8 @@ export function liveRadarProviders(): RadarProviders {
   const effort = process.env.RADAR_REASONING_EFFORT?.trim();
   let lastCall = 0;
   return {
-    async news(query, since) {
-      const response = await exa.search(query, {
-        category: "news",
-        startPublishedDate: since.toISOString(),
-        numResults: RADAR_LIMITS.resultsPerQuery,
-        ...(domains.length ? { includeDomains: domains } : {}),
-        // Enough for a roundup; runRadar trims single stories to their shorter limit.
-        contents: { text: { maxCharacters: Math.max(RADAR_LIMITS.articleCharacters, RADAR_LIMITS.roundupCharacters) } },
-      });
-      return response.results.flatMap((r): Article[] => {
-        let url: string;
-        try {
-          url = publicURL(r.url);
-        } catch {
-          return [];
-        }
-        return [{
-          id: `a-${createHash("sha256").update(url).digest("hex").slice(0, 10)}`,
-          url,
-          title: r.title || url,
-          publishedDate: r.publishedDate ?? null,
-          text: r.text ?? "",
-        }];
-      });
-    },
+    // Every feed is read in one go; the query is not used.
+    news: async (_query, since) => (await readFeeds(fetchText, since)).articles,
     async model(messages) {
       // Free tiers allow only a few requests a minute, so calls are spaced out.
       const wait = lastCall + RADAR_LIMITS.callGapMs - Date.now();

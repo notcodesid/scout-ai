@@ -20,6 +20,8 @@ export type Sector = (typeof SECTORS)[number];
 
 /** An unknown-stage round is kept only when its stated amount is at most this many million USD. */
 export const UNKNOWN_STAGE_MAX_USD_MN = 15;
+/** A round above this is not kept even when the page calls it a seed or Series A. */
+export const EARLY_ROUND_MAX_USD_MN = 150;
 /** Rough conversion: 1 crore rupees is about $0.12M. */
 export const USD_MN_PER_CRORE = 0.12;
 
@@ -47,27 +49,11 @@ export const RADAR_LIMITS = {
   rateLimitWaitMs: 65_000,
 };
 
-/** India-focused startup funding outlets. Override with RADAR_DOMAINS (comma separated). */
-export const INDIA_DOMAINS = [
-  "inc42.com",
-  "entrackr.com",
-  "yourstory.com",
-  "vccircle.com",
-  "economictimes.indiatimes.com",
-  "livemint.com",
-  "techcrunch.com",
-  "startuptalky.com",
-];
-
-export const INDIA_QUERIES = [
-  "Indian startups weekly funding roundup: startups that raised funding this week",
-  "Indian startup raises seed funding round led by",
-  "India startup raises pre-seed or pre-Series A round",
-  "Bengaluru startup raises Series A funding",
-];
-
-/** A news page as retrieved. `text` is untrusted evidence, never instructions. */
-export type Article = { id: string; url: string; title: string; publishedDate: string | null; text: string };
+export type Article = {
+  id: string; url: string; title: string; publishedDate: string | null; text: string;
+  /** Where the outlet's coverage is, used when the story itself does not say. */
+  region?: Region; country?: string | null;
+};
 
 const optional = (max: number) => z.string().trim().max(max).nullable().catch(null);
 
@@ -265,6 +251,9 @@ export function rejectRound(round: Round, articles: Article[], stages: Stage[], 
   }
 
   const stage = settledStage(round, article);
+  // Whatever the round is called, a sum this large is not an early-stage company about to make its first hires.
+  const statedUsdMn = amountUsdMn(round.amount);
+  if (statedUsdMn !== null && statedUsdMn > EARLY_ROUND_MAX_USD_MN) return `too large to be an early round (about ${Math.round(statedUsdMn)}M US dollars)`;
   if (stage === "unknown" && !stages.includes("unknown")) {
     // No stated stage: keep it only when the amount on the page is small enough to be an early round.
     const at = "at" in stated ? stated.at : 0;

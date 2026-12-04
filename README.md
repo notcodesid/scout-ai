@@ -1,6 +1,6 @@
 # Scout
 
-Scout answers two questions for someone job hunting at Indian startups, and nothing else:
+Scout answers two questions for someone job hunting at startups, anywhere in the world, and nothing else:
 
 1. **Who just got funded?** Startups that raised an early round recently, with stage, amount, investors and founders.
 2. **Who is hiring right now?** Fresh "we're hiring" posts from founders and teams.
@@ -12,7 +12,7 @@ collected. It only reads and reports: it never contacts a company for you.
 
 | Agent | Code | What it does | Needs |
 |---|---|---|---|
-| Funding | `src/radar/` | Reads Indian startup funding news and extracts each round. A round is kept only when its quote is word for word in the article and names the company. | `EXA_API_KEY`, plus a model (`OPENROUTER_API_KEY`) |
+| Funding | `src/radar/` | Reads funding news from startup outlets' RSS feeds worldwide and US SEC Form D filings. A news round is kept only when its quote is word for word in the article and names the company; a filing is structured and needs no model. | A model for the news (`OPENROUTER_API_KEY`); `SEC_CONTACT_EMAIL` for filings |
 | Hiring | `src/x/` | Recent hiring posts on X from founders and teams, and the X accounts of funded companies. | `TWITTERAPI_KEY` |
 
 `src/daily/` runs both and builds the report; `src/index.ts` is the chat bot.

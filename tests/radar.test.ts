@@ -68,6 +68,14 @@ test("a rerun reports only companies it has not surfaced before", async () => {
   expect(store.all()).toHaveLength(1);
 });
 
+test("a round too large to be early is dropped, whatever it is called", async () => {
+  const big: Article = { ...article, id: "a-big", url: "https://news.example.com/big", title: "Kiln Labs raises 1.2 billion dollar seed", text: "Kiln Labs raises 1.2 billion dollar seed. Kiln Labs has raised USD 1.2 billion in a seed round led by Fixture Ventures." };
+  const round = { ...kiln, sourceId: "a-big", amount: "USD 1.2 billion", quote: "Kiln Labs has raised USD 1.2 billion in a seed round led by Fixture Ventures" };
+  const result = await runRadar(providers([round], [big]), new RadarStore(":memory:"), { now, retryDelayMs: 0 });
+  expect(result.companies).toEqual([]);
+  expect(result.rejected).toEqual([{ company: "Kiln Labs", reason: "too large to be an early round (about 1200M US dollars)" }]);
+});
+
 test("a failing query or unreadable model output is reported, not fatal", async () => {
   const p = providers([kiln]);
   let calls = 0;
@@ -75,7 +83,7 @@ test("a failing query or unreadable model output is reported, not fatal", async 
     if (calls++ === 0) throw new Error("EXA_DOWN");
     return [article];
   };
-  const ok = await runRadar(p, new RadarStore(":memory:"), { now, retryDelayMs: 0 });
+  const ok = await runRadar(p, new RadarStore(":memory:"), { now, retryDelayMs: 0, queries: ["first source", "second source"] });
   expect(ok.failures).toHaveLength(1);
   expect(ok.fresh).toHaveLength(1);
 
