@@ -44,7 +44,12 @@ Each step is finished and checked before the next begins.
 - [x] **7. Report and chat with a region filter.** `funded europe`, `hiring india`, `hiring us remote` in chat;
       `--regions` and `--remote` on `bun run daily`. Checked against the stored data: each reply is a few
       messages of under 900 characters. The chat itself is still untested on a real phone.
-- [ ] **8. Measure, document, PR.**
+- [x] **8. Measure, document, PR.** One full live `bun run daily` on 4 Dec 2026, every stage in one process:
+      news read 30 stories and kept 23 verified rounds (21 new); filings listed 574 and skipped them all as
+      already read; announcements read 98 posts and found the same 8 as before (0 new); websites found 2 of 6;
+      the X hiring stage then stopped because the X API credits ran out, and the run still finished and wrote
+      the report (103 funded companies in 30 days, 31 hiring posts in 72 hours from earlier runs). The X hiring
+      numbers are therefore the ones measured in step 6, not from this run.
 
 ## What exists
 
@@ -52,7 +57,7 @@ Each step is finished and checked before the next begins.
 |---|---|---|
 | Funding agent | `src/radar/` | Run live: a 30-article run with 0 failures; reruns skip articles already read |
 | Hiring agent, X | `src/x/` | Run live: about 25 leads per 7-day run from keyword search; funded companies' accounts are read directly |
-| Daily run and report | `src/daily/` | Tested with fakes; `--stored` checked against real data |
+| Daily run and report | `src/daily/` | Run live end to end once; a stage that fails (X credits ran out) does not stop the others |
 | Chat bot | `src/index.ts` | Type-checked and unit-tested only. Never run against a real phone |
 
 ## Not verified
