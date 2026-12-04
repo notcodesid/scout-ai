@@ -19,8 +19,9 @@ const whatsapp = WHATSAPP_ACCESS_TOKEN && WHATSAPP_PHONE_NUMBER_ID
   : [];
 
 const app = await Spectrum({
-  projectId: process.env.PROJECT_ID!,
-  projectSecret: process.env.PROJECT_SECRET!,
+  // Photon's dashboard names them SPECTRUM_PROJECT_ID / SPECTRUM_PROJECT_SECRET; both spellings work.
+  projectId: (process.env.PROJECT_ID || process.env.SPECTRUM_PROJECT_ID)!,
+  projectSecret: (process.env.PROJECT_SECRET || process.env.SPECTRUM_PROJECT_SECRET)!,
   providers: [imessage.config(), ...whatsapp],
 });
 
@@ -59,6 +60,16 @@ try {
   console.log("no model key: answering fixed commands only");
 }
 const FORGET = /^(?:forget me|reset|start over|clear memory)$/i;
+// Each person gets this many agent replies a day, so one chat cannot spend the whole model budget.
+const DAILY_CAP = Number(process.env.CHAT_DAILY_LIMIT ?? 40);
+const used = new Map<string, { day: string; count: number }>();
+const overCap = (person: string) => {
+  const day = new Date().toISOString().slice(0, 10);
+  const entry = used.get(person)?.day === day ? used.get(person)! : { day, count: 0 };
+  entry.count++;
+  used.set(person, entry);
+  return entry.count > DAILY_CAP;
+};
 
 async function answer(person: string, text: string) {
   if (!model) return reply(text, load, contactsOf);
@@ -69,6 +80,7 @@ async function answer(person: string, text: string) {
       memory.forget(person);
       return ["done, i've forgotten our chat and what you told me about yourself"];
     }
+    if (overCap(person)) return ["that's my limit for today, talk tomorrow?", "you can still text \"funded\" or \"contact 3\" for the basics"].concat(reply(text, load, contactsOf).slice(0, 1).filter(() => /^(?:funded|funding|contact|email)\b/i.test(text.trim())));
     return (await runAgent(person, text, model, { stores, live: { page: fetchPage, hasMail } }, memory)).messages;
   } catch (error) {
     console.log(`agent failed ${error instanceof Error ? error.name : "Error"}: falling back to commands`);

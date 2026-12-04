@@ -87,3 +87,24 @@ WhatsApp Business app from [Meta for Developers](https://developers.facebook.com
 - Collected data lives in `.data/` and is never committed.
 
 Check work with `bun test` and `bunx tsc --noEmit`. Notes on what has and hasn't been verified live are in `todo.md`.
+
+## Deploy
+
+One container runs everything (`bun run serve`, `src/serve.ts`): the chat bot, restarted if it stops, and the daily
+search at `DAILY_HOUR_UTC` (default 6), plus once at start when there is no data yet. It needs a persistent disk mounted
+at `/data` (the database and chat memory: people's names, emails and chats, so keep it private).
+
+On Railway: New project, Deploy from GitHub repo, pick this repo (it builds the `Dockerfile`). Add a Volume mounted at
+`/data`. Set these variables:
+
+| Variable | What |
+|---|---|
+| `SPECTRUM_PROJECT_ID`, `SPECTRUM_PROJECT_SECRET` | Photon project (iMessage) |
+| `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`, `CHAT_MODEL`, `RESEARCH_MODEL` | The model, e.g. a Gemini key with `https://generativelanguage.googleapis.com/v1beta/openai/` and `gemini-3.5-flash-lite` |
+| `RADAR_REASONING_EFFORT` | `low` for Gemini |
+| `SEC_CONTACT_EMAIL` | Contact address SEC asks automated clients to send |
+| `CHAT_DAILY_LIMIT` | Agent replies per person per day (default 40) |
+| `DAILY_HOUR_UTC`, `DAILY_LIMIT` | When the daily search runs, and how many companies it looks up per run |
+
+Photon's shared iMessage number only answers phones added to the project; other people need to be added there, or the
+project needs its own line.

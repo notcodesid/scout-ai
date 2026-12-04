@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "bun src/index.ts",
+    "serve": "bun src/serve.ts",
     "dev": "bun --watch src/index.ts",
     "daily": "bun src/daily/cli.ts",
     "radar": "bun src/radar/cli.ts",
