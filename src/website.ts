@@ -35,7 +35,9 @@ export async function findWebsite(target: { company: string; whatItDoes?: string
   for (const url of candidateSites(target.company).slice(0, limit)) {
     const page = (await read(url).catch(() => null))?.toLowerCase();
     if (!page || !named.test(page)) continue;
-    if (hints.length ? !hints.some((word) => page.includes(word)) : isAmbiguousName(target.company)) continue;
+    // The company's own name must not count as a description word ("Glazeworks" is not proof of glazes).
+    const rest = page.replace(new RegExp(named.source, "gi"), " ").replace(new RegExp(coreKey(target.company), "g"), " ");
+    if (hints.length ? !hints.some((word) => rest.includes(word)) : isAmbiguousName(target.company)) continue;
     return url;
   }
   return null;
