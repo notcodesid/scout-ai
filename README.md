@@ -54,6 +54,15 @@ A first full run takes around 20 minutes because the X API allows one request ev
 
 ## Chat
 
+With a model key (`OPENROUTER_API_KEY`, plus `OPENROUTER_BASE_URL` and `CHAT_MODEL` for another provider) the bot is a
+conversational agent (`src/agent/`): ask in your own words ("any AI seed rounds in Europe?", "tell me about the second
+one", "how do I reach the founder?", "write me a cold email"). It answers only from Scout's data through four tools
+(search funded companies, company details, contacts, a note about you), keeps a short history and a note per person,
+marks guessed emails as guesses, and only drafts emails: you send them. Text "forget me" to clear its memory.
+`bun run chat` talks to the same agent in the terminal. Each message takes 2 to 4 model calls.
+
+Without a model key, or when the model fails, it answers these fixed commands:
+
 | Text | Reply |
 |---|---|
 | `funded` (or `funding`, `who got funded`) | Rounds from the last 30 days |

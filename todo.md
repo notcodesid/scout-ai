@@ -93,3 +93,11 @@ Each step is finished and checked before the next begins.
       domain (2 a founder's own, 1 a staff member's, 5 a careers address); 21 more get only a guessed founder address;
       6 give nothing. Guesses are marked as guesses and are only made when the domain receives mail.
 - [ ] Websites for the other 71 companies: outlets that block automated readers (EU-Startups) hide the article links.
+
+## Chat agent
+
+- [x] **Conversational Scout.** A model with four tools over Scout's data and per-person memory. Live on Gemini
+      3.5 Flash-Lite in the terminal: 9 messages, 2 model calls each (4 for one), 1 to 12 seconds. It followed "the
+      second one", labelled guessed emails, saved the person's background, wrote a specific cold email, refused to
+      invent a personal email or phone number, and said plainly when nothing matched.
+- [ ] Run it on a real phone (needs Photon keys and a host).

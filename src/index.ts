@@ -1,7 +1,7 @@
-// Scout's front end: a chat bot on iMessage and WhatsApp. Text "funded", "hiring" or "all", optionally with a place ("hiring europe"),
-// or "contact 3" for how to reach a funded company, and it
-// replies with what the daily run collected. It only reads the stored report: no searches, no
-// model calls and no messages to anyone but the person who texted.
+// Scout's front end: a chat bot on iMessage and WhatsApp. With a model key it is a conversational agent (src/agent/) that
+// answers questions about funded startups and how to reach them, and drafts cold emails. Without one, text "funded",
+// "hiring" or "all", optionally with a place ("hiring europe"), or "contact 3" for how to reach a funded company, and it
+// replies with what the daily run collected. Either way it never messages anyone but the person who texted.
 import { Spectrum } from "spectrum-ts";
 import { imessage } from "@spectrum-ts/imessage";
 import { whatsappBusiness } from "@spectrum-ts/whatsapp-business";
@@ -9,6 +9,8 @@ import { reply, type Ask } from "./daily/command.ts";
 import { openStores } from "./daily/pipeline.ts";
 import { buildReport, type Funded } from "./daily/report.ts";
 import { companyKey } from "./radar/contracts.ts";
+import { ChatMemory, liveChatModel, runAgent, type ChatModel } from "./agent/agent.ts";
+import { fetchPage, hasMail } from "./contact.ts";
 
 const { WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET } = process.env;
 // WhatsApp joins only when its Meta credentials are set; iMessage always runs.
@@ -49,6 +51,34 @@ const contactsOf = (company: Funded) => {
   }
 };
 
+// The conversational agent when a model key is set; otherwise, or when the model fails, the fixed commands.
+let model: ChatModel | null = null;
+try {
+  model = liveChatModel();
+} catch {
+  console.log("no model key: answering fixed commands only");
+}
+const FORGET = /^(?:forget me|reset|start over|clear memory)$/i;
+
+async function answer(person: string, text: string) {
+  if (!model) return reply(text, load, contactsOf);
+  const stores = openStores();
+  const memory = new ChatMemory(process.env.SCOUT_DB?.trim() || ".data/radar.db");
+  try {
+    if (FORGET.test(text.trim())) {
+      memory.forget(person);
+      return ["Done, I've forgotten our chat and what you told me about yourself."];
+    }
+    return (await runAgent(person, text, model, { stores, live: { page: fetchPage, hasMail } }, memory)).messages;
+  } catch (error) {
+    console.log(`agent failed ${error instanceof Error ? error.name : "Error"}: falling back to commands`);
+    return reply(text, load, contactsOf);
+  } finally {
+    memory.close();
+    stores.close();
+  }
+}
+
 for await (const [space, message] of app.messages) {
   if (message.direction === "outbound") continue;
   // Messages from before this process started were answered by an earlier one.
@@ -64,7 +94,9 @@ for await (const [space, message] of app.messages) {
   const text = spoken(message.content);
   if (!text) continue;
   void space.responding(async () => {
-    for (const part of reply(text, load, contactsOf)) await space.send(part);
+    // Memory is per person, not per chat (Spectrum best practice).
+    const person = `${message.platform}:${message.sender?.id ?? space.id}`;
+    for (const part of await answer(person, text)) await space.send(part);
     console.log(`out ${message.platform}`);
   }).catch((error: unknown) => {
     console.log(`turn failed ${error instanceof Error ? error.name : "Error"}`);

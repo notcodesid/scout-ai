@@ -11,6 +11,7 @@
     "filings": "bun src/radar/sec-cli.ts",
     "xleads": "bun src/x/cli.ts",
     "contact": "bun src/contact-cli.ts",
+    "chat": "bun src/agent/cli.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"
   },
