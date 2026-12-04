@@ -3,8 +3,7 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { HiringStore } from "../hiring/check.ts";
-import { isAmbiguousName, isFounder, nameRegex } from "../hiring/contracts.ts";
+import { isAmbiguousName, isFounder, nameRegex } from "../names.ts";
 import type { RadarStore } from "../radar/radar.ts";
 import { companyKey, sameCompany } from "../radar/contracts.ts";
 import { FOUNDER_BIO, JOB_ACCOUNT, classifyKnown, type Lead, type Tweet } from "./contracts.ts";
@@ -20,11 +19,10 @@ export type FundedTarget = {
   sourceUrl: string;
 };
 
-/** The funded companies as the X agent needs them: radar facts plus the website the hiring check found. */
-export function fundedTargets(radar: RadarStore, hiring: HiringStore): FundedTarget[] {
+/** The funded companies as the X agent needs them. */
+export function fundedTargets(radar: RadarStore): FundedTarget[] {
   return radar.all().map((c) => ({
-    key: c.key, company: c.company, founders: c.founders ?? [], website: hiring.get(c.key)?.website ?? c.website ?? null,
-    stage: c.stage, amount: c.amount, sourceUrl: c.sourceUrl,
+    key: c.key, company: c.company, founders: c.founders ?? [], website: c.website ?? null, stage: c.stage, amount: c.amount, sourceUrl: c.sourceUrl,
   }));
 }
 

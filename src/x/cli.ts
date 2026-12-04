@@ -4,7 +4,6 @@
 // Env: TWITTERAPI_KEY (twitterapi.io), XLEADS_DB (database path, default .data/radar.db),
 // XLEADS_GAP_MS (pause between API calls, default 5500).
 import { dirname, join } from "node:path";
-import { HiringStore } from "../hiring/check.ts";
 import { RadarStore } from "../radar/radar.ts";
 import { XAccountStore, fundedTargets } from "./accounts.ts";
 import { XLeadStore, formatLead, leadsFromTweets } from "./leads.ts";
@@ -36,10 +35,8 @@ if (args.includes("--all")) {
   leads.forEach((lead, i) => console.log(formatLead(lead, i) + "\n"));
 } else {
   const radar = new RadarStore(dbPath);
-  const hiring = new HiringStore(dbPath);
-  const targets = fundedTargets(radar, hiring);
+  const targets = fundedTargets(radar);
   radar.close();
-  hiring.close();
   const accounts = new XAccountStore(dbPath);
   const run = await runX(targets, liveXProviders(), store, accounts, {
     hours, pages, accounts: !args.includes("--no-radar"), keyword: !args.includes("--no-keyword"), resolveLimit: Number(value("--resolve-limit") ?? 50),

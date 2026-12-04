@@ -13,7 +13,7 @@ collected. It only reads and reports: it never contacts a company for you.
 | Agent | Code | What it does | Needs |
 |---|---|---|---|
 | Funding | `src/radar/` | Reads Indian startup funding news and extracts each round. A round is kept only when its quote is word for word in the article and names the company. | `EXA_API_KEY`, plus a model (`OPENROUTER_API_KEY`) |
-| Hiring | `src/x/`, `src/hiring/` | On X: recent hiring posts from founders and teams, and the accounts of funded companies. On LinkedIn: hiring posts and careers pages of funded companies. | `TWITTERAPI_KEY`, `EXA_API_KEY` |
+| Hiring | `src/x/` | Recent hiring posts on X from founders and teams, and the X accounts of funded companies. | `TWITTERAPI_KEY` |
 
 `src/daily/` runs both and builds the report; `src/index.ts` is the chat bot.
 
@@ -29,13 +29,13 @@ bun start               # the chat bot (iMessage, plus WhatsApp when its keys ar
 
 `bun run daily` flags:
 
-- `--skip radar,hiring,x` leave a stage out
+- `--skip radar,websites,x` leave a stage out
 - `--stored` print what is already collected, with no searches
 - `--chat` also print the report as it would be texted
 - `--funded-days 30`, `--lead-hours 72` how far back the report looks
-- `--limit 20` funded companies checked for hiring posts per run
+- `--limit 20` companies that get a website lookup per run
 
-Each agent also runs alone: `bun run radar`, `bun run hiring`, `bun run xleads`.
+Each agent also runs alone: `bun run radar`, `bun run xleads`.
 
 To keep it current, run `bun run daily` once a day (a cron line such as `30 13 * * * cd /path/to/scout && bun run daily`).
 A first full run takes around 20 minutes because the X API allows one request every few seconds.
@@ -45,7 +45,7 @@ A first full run takes around 20 minutes because the X API allows one request ev
 | Text | Reply |
 |---|---|
 | `funded` (or `funding`, `who got funded`) | Rounds from the last 30 days |
-| `hiring` (or `jobs`, `who's hiring`) | Hiring posts on X from the last 3 days, and funded companies with a recent hiring post |
+| `hiring` (or `jobs`, `who's hiring`) | Hiring posts on X from the last 3 days |
 | `all` (or `digest`, `today`) | Both |
 | anything else | A short note on what to text |
 

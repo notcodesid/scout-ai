@@ -1,0 +1,49 @@
+import { expect, test } from "bun:test";
+import { coreKey, isAmbiguousName, isFounder, nameRegex } from "../src/names.ts";
+import { candidateSites, findWebsite } from "../src/website.ts";
+
+test("a company is recognised by its core name, as a whole word", () => {
+  expect(nameRegex("Karta AI").test("Co-Founder @ Karta | Razorpay")).toBe(true);
+  expect(nameRegex("Kiln AI").test("Kilnworks is hiring")).toBe(false);
+  expect(coreKey("Nova Spectral AI")).toBe("novaspectral");
+  expect(isAmbiguousName("Cent")).toBe(true);
+  expect(isAmbiguousName("Radar Labs")).toBe(true);
+  expect(isAmbiguousName("Mochatrade")).toBe(false);
+});
+
+test("a founder is matched on full name, ignoring titles; a lone first name never matches", () => {
+  expect(isFounder("CA Nitant Desai", ["Nitant Desai"])).toBe(true);
+  expect(isFounder("Nitant", ["Nitant Desai"])).toBe(false);
+  expect(isFounder("Asha Rao", ["Ravi Menon"])).toBe(false);
+  expect(isFounder(null, ["Asha Rao"])).toBe(false);
+});
+
+test("likely home pages are tried in order, with the name's own ending first", () => {
+  expect(candidateSites("Karta AI").slice(0, 2)).toEqual(["https://karta.ai/", "https://karta.com/"]);
+  expect(candidateSites("Bucketlistt.com")[0]).toBe("https://bucketlistt.com/");
+  expect(candidateSites("Kilnworks")).toContain("https://getkilnworks.com/");
+  expect(candidateSites("PowerUp Money")[0]).toBe("https://powerup.money/");
+  expect(candidateSites("AI")).toEqual([]);
+});
+
+test("a website is accepted only when its page names the company", async () => {
+  const pages: Record<string, string> = {
+    "https://kilnworks.com/": "Domain for sale | BuyDomains",
+    "https://kilnworks.io/": "Kilnworks: tools for potters",
+    "https://glazeworks.com/": "Glazeworks | Accounting software",
+    "https://glazeworks.io/": "Glazeworks: kilns and glazes for studio potters",
+    "https://cent.com/": "Cent | Banking for everyone",
+    "https://cent.ai/": "Cent | Preventive healthcare scans",
+  };
+  const read = async (url: string) => pages[url] ?? null;
+  // With nothing known about the company, an unusual name on the page is enough.
+  expect(await findWebsite({ company: "Kilnworks" }, read)).toBe("https://kilnworks.io/");
+  // A namesake in another business is passed over.
+  expect(await findWebsite({ company: "Glazeworks", whatItDoes: "Glazes for potters" }, read)).toBe("https://glazeworks.io/");
+  expect(await findWebsite({ company: "Glazeworks", whatItDoes: "Satellite imaging" }, read)).toBeNull();
+  expect(await findWebsite({ company: "Nowhere Labs" }, read)).toBeNull();
+  // A short name needs a word from what the company does, so the bank is not taken for the health startup.
+  expect(await findWebsite({ company: "Cent", whatItDoes: "Preventive healthcare platform" }, read)).toBe("https://cent.ai/");
+  expect(await findWebsite({ company: "Cent" }, read)).toBeNull();
+  expect(await findWebsite({ company: "Kilnworks" }, async () => { throw new Error("timeout"); })).toBeNull();
+});

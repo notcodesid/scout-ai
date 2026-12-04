@@ -4,13 +4,28 @@ Scout does two things: finds Indian startups that just raised, and finds who is 
 chat (iMessage and WhatsApp). Everything else was removed on purpose: the landing page, the interview agent, the
 company research and reviewer agents, the contact finder and the profile-fit ranking.
 
+## Rebuild in progress: direct sources, global
+
+Scout is moving from search services to the places funding news starts, worldwide, one step at a time.
+Each step is finished and checked before the next begins.
+
+- [x] **1. Clear out.** LinkedIn hiring check removed. Websites are now found without a search service
+      (likely domains are tried and accepted only when the page names the company and its line of business):
+      live on 12 known companies it found 7, none wrong. Exa stays for funding news until step 4 replaces it.
+- [ ] **2. One data model** for a round from any source, with country, region and dollars.
+- [ ] **3. SEC Form D collector** (US filings, free, structured).
+- [ ] **4. News RSS collector** (regional feeds, word filter, small model). Removes Exa.
+- [ ] **5. Founder funding announcements on X.**
+- [ ] **6. Hiring on X around a founder watch list;** India filter removed, location recorded.
+- [ ] **7. Report and chat** with a region filter.
+- [ ] **8. Measure, document, PR.**
+
 ## What exists
 
 | Part | Code | State |
 |---|---|---|
 | Funding agent | `src/radar/` | Run live: a 30-article run with 0 failures; reruns skip articles already read |
 | Hiring agent, X | `src/x/` | Run live: about 25 leads per 7-day run from keyword search; funded companies' accounts are read directly |
-| Hiring agent, LinkedIn | `src/hiring/` | Run live on 38 funded companies: 25 showed hiring evidence |
 | Daily run and report | `src/daily/` | Tested with fakes; `--stored` checked against real data |
 | Chat bot | `src/index.ts` | Type-checked and unit-tested only. Never run against a real phone |
 

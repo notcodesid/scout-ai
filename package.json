@@ -8,7 +8,6 @@
     "dev": "bun --watch src/index.ts",
     "daily": "bun src/daily/cli.ts",
     "radar": "bun src/radar/cli.ts",
-    "hiring": "bun src/hiring/cli.ts",
     "xleads": "bun src/x/cli.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"

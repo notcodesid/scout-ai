@@ -34,6 +34,6 @@ export function reply(text: string, load: () => Report): string[] {
   } catch {
     return ["I couldn't read the stored report. Run bun run daily again."];
   }
-  if (!report.funded.length && !report.leads.length && !report.fundedHiring.length) return [NOTHING_YET];
+  if (!report.funded.length && !report.leads.length) return [NOTHING_YET];
   return reportMessages(report, topic);
 }
