@@ -29,13 +29,13 @@ bun start               # the chat bot (iMessage, plus WhatsApp when its keys ar
 
 `bun run daily` flags:
 
-- `--skip radar,websites,x` leave a stage out
+- `--skip radar,filings,websites,x` leave a stage out
 - `--stored` print what is already collected, with no searches
 - `--chat` also print the report as it would be texted
 - `--funded-days 30`, `--lead-hours 72` how far back the report looks
 - `--limit 20` companies that get a website lookup per run
 
-Each agent also runs alone: `bun run radar`, `bun run xleads`.
+Each part also runs alone: `bun run radar` (news), `bun run filings` (US SEC filings), `bun run xleads`.
 
 To keep it current, run `bun run daily` once a day (a cron line such as `30 13 * * * cd /path/to/scout && bun run daily`).
 A first full run takes around 20 minutes because the X API allows one request every few seconds.

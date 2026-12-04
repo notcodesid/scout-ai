@@ -86,6 +86,7 @@ test("the daily run keeps going when a stage fails, and looks up missing website
   const read: string[] = [];
   const providers: DailyProviders = {
     radar: () => { throw new Error("OPENROUTER_API_KEY_REQUIRED"); },
+    filings: () => ({ search: async () => ({ hits: [], total: 0 }), filing: async () => "" }),
     site: async (url) => (read.push(url), url === "https://kilnworks.io/" ? "Kilnworks | Tools for potters" : null),
     x: () => ({
       search: async (query) => ({ nextCursor: null, tweets: query.includes("we're hiring") ? [{
@@ -96,8 +97,8 @@ test("the daily run keeps going when a stage fails, and looks up missing website
     }),
   };
   const result = await runDaily(stores, providers, { now, xPages: 1 });
-  expect(result.stages.map((s) => [s.stage, s.ok])).toEqual([["radar", false], ["websites", true], ["x", true]]);
-  expect(result.stages[1]!.note).toBe("1 of 1 missing websites found");
+  expect(result.stages.map((s) => [s.stage, s.ok])).toEqual([["radar", false], ["filings", true], ["websites", true], ["x", true]]);
+  expect(result.stages[2]!.note).toBe("1 of 1 missing websites found");
   expect(stores.radar.get("kilnworks")!.website).toBe("https://kilnworks.io/");
   // Only the company without a website was looked up.
   expect(read.every((url) => url.includes("kilnworks"))).toBe(true);
@@ -106,8 +107,8 @@ test("the daily run keeps going when a stage fails, and looks up missing website
   // The founder's post is about a company on the radar, so it carries the round.
   expect(result.report.leads[0]!.funded).toMatchObject({ company: "Kilnworks" });
 
-  const skipped = await runDaily(stores, providers, { now, skip: ["radar", "websites", "x"] });
-  expect(skipped.stages.map((s) => s.note)).toEqual(["skipped", "skipped", "skipped"]);
+  const skipped = await runDaily(stores, providers, { now, skip: ["radar", "filings", "websites", "x"] });
+  expect(skipped.stages.map((s) => s.note)).toEqual(["skipped", "skipped", "skipped", "skipped"]);
   expect(skipped.failures).toEqual([]);
   stores.close();
 });

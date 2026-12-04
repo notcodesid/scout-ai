@@ -1,6 +1,7 @@
 // The daily run: the funding agent, then the hiring agent on X.
 // Each stage builds its own providers, so a missing key or spent quota stops that stage only.
 import { RadarStore, runRadar, type RadarProviders } from "../radar/radar.ts";
+import { runSec, type SecProviders } from "../radar/sec.ts";
 import { XAccountStore, fundedTargets } from "../x/accounts.ts";
 import { XLeadStore, type XProviders } from "../x/leads.ts";
 import { runX } from "../x/run.ts";
@@ -14,19 +15,21 @@ export function openStores(path = process.env.SCOUT_DB?.trim() || ".data/radar.d
   return { ...stores, close: () => Object.values(stores).forEach((store) => store.close()) };
 }
 
-export type DailyProviders = { radar: () => RadarProviders; x: () => XProviders; /** Reads a page title, for confirming a company's website. */ site: ReadTitle };
+export type DailyProviders = { radar: () => RadarProviders; filings: () => SecProviders; x: () => XProviders; /** Reads a page title, for confirming a company's website. */ site: ReadTitle };
 
 export type DailyOptions = ReportOptions & {
   /** How far back the funding agent reads news. */
   radarDays?: number;
+  /** How far back it reads US filings. */
+  filingDays?: number;
   /** At most this many companies get a website lookup per run. */
   limit?: number;
   xPages?: number;
-  skip?: ("radar" | "websites" | "x")[];
+  skip?: ("radar" | "filings" | "websites" | "x")[];
   log?: (line: string) => void;
 };
 
-export type StageNote = { stage: "radar" | "websites" | "x"; ok: boolean; note: string };
+export type StageNote = { stage: "radar" | "filings" | "websites" | "x"; ok: boolean; note: string };
 export type DailyResult = { report: Report; stages: StageNote[]; failures: string[] };
 
 export async function runDaily(stores: Stores, providers: DailyProviders, options: DailyOptions = {}): Promise<DailyResult> {
@@ -51,6 +54,12 @@ export async function runDaily(stores: Stores, providers: DailyProviders, option
     const result = await runRadar(providers.radar(), stores.radar, { days: options.radarDays ?? 14, now });
     failures.push(...result.failures.map((f) => `radar: ${f}`));
     return `${result.articles} articles read, ${result.companies.length} verified rounds, ${result.fresh.length} new`;
+  });
+
+  await stage("filings", async () => {
+    const result = await runSec(providers.filings(), stores.radar, { days: options.filingDays ?? 3, now });
+    failures.push(...result.failures.map((f) => `filings: ${f}`));
+    return `${result.listed} US filings listed, ${result.read} read, ${result.kept.length} early rounds (${result.fresh.length} new)`;
   });
 
   // A company's website is how its X account is proven, so it is looked up once for each new company.

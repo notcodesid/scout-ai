@@ -150,7 +150,26 @@ export class RadarStore {
     this.db.prepare("UPDATE funded SET data=? WHERE key=?").run(JSON.stringify(company), company.key);
   }
 
-  /** True when this article was already extracted successfully. */
+  /**
+   * Saves a sighting of a company. A company not seen before is "new". One already stored (under this
+   * name or a longer or shorter form of it) is merged: "updated" when it gained facts, "seen" when it
+   * was only seen in one more place or nothing changed.
+   */
+  upsert(company: FundedCompany, now = new Date()): { status: "new" | "updated" | "seen"; company: FundedCompany } {
+    const alias = this.all().find((known) => sameCompany(known.company, company.company))?.key;
+    const stored = this.get(company.key) ?? (alias ? this.get(alias) : null);
+    if (!stored) {
+      this.record(company, now);
+      return { status: "new", company };
+    }
+    const merged = mergeCompanies(stored, company);
+    if (JSON.stringify(merged) === JSON.stringify(stored)) return { status: "seen", company: stored };
+    this.update(merged);
+    const facts = ({ sources: _sources, ...rest }: FundedCompany) => JSON.stringify(rest);
+    return { status: facts(merged) !== facts(stored) ? "updated" : "seen", company: merged };
+  }
+
+  /** True when this article or filing was already read successfully. */
   processed(url: string) {
     return this.db.prepare("SELECT 1 FROM articles WHERE url=?").get(url) != null;
   }
@@ -300,22 +319,10 @@ export async function runRadar(providers: RadarProviders, store: RadarStore, opt
     result.rejected.push({ company: company.company, reason: `${reason} (stated on another page)` });
   }
   result.companies = [...found.values()];
-  const known = store.all();
   for (const company of result.companies) {
-    const alias = known.find((k) => sameCompany(k.company, company.company))?.key;
-    const stored = store.get(company.key) ?? (alias ? store.get(alias) : null);
-    if (stored) {
-      // Known already: never reported as new again, but better facts replace a thin stored row.
-      const merged = mergeCompanies(stored, company);
-      if (JSON.stringify(merged) !== JSON.stringify(stored)) {
-        store.update(merged);
-        // Being seen in one more place is recorded, but only new facts count as gaining detail.
-        const facts = ({ sources: _sources, ...rest }: FundedCompany) => JSON.stringify(rest);
-        if (facts(merged) !== facts(stored)) result.updated.push(merged);
-      }
-      continue;
-    }
-    store.record(company, now);
+    const outcome = store.upsert(company, now);
+    if (outcome.status === "updated") result.updated.push(outcome.company);
+    if (outcome.status !== "new") continue;
     if (options.sectors?.length && !options.sectors.includes(company.sector)) result.outsideSectors++;
     else result.fresh.push(company);
   }

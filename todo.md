@@ -15,7 +15,11 @@ Each step is finished and checked before the next begins.
 - [x] **2. One data model** for a round from any source: country, region, the amount in US dollars (read from
       dollars, euros, pounds, rupees and others at rough rates), and every place the round was seen. A filing's
       amount outranks a news figure, which outranks a post's claim. The 38 stored companies load in the new shape.
-- [ ] **3. SEC Form D collector** (US filings, free, structured).
+- [x] **3. SEC Form D collector** (`bun run filings`): US filings, free, no model. Live on 3 days of filings it
+      listed 574, skipped 391 funds and holding vehicles without downloading them, read 183 and kept 54 early
+      rounds in 39 seconds; a rerun skipped all 574 in 2 seconds. Rounds on SAFEs and convertible notes count.
+      Limits: a Form D gives no stage and no description, the people named are executives (usually but not always
+      founders), and some kept companies are not startups (a few mining and services firms file under "Other").
 - [ ] **4. News RSS collector** (regional feeds, word filter, small model). Removes Exa.
 - [ ] **5. Founder funding announcements on X.**
 - [ ] **6. Hiring on X around a founder watch list;** India filter removed, location recorded.

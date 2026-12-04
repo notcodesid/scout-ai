@@ -1,8 +1,9 @@
-// Daily run: `bun run daily [--skip radar,websites,x] [--stored] [--chat] [--funded-days 30] [--lead-hours 72] [--limit 20]`
+// Daily run: `bun run daily [--skip radar,filings,websites,x] [--stored] [--chat] [--funded-days 30] [--lead-hours 72] [--limit 20]`
 // Runs the funding agent and the hiring agent, then prints who got funded and who is hiring.
 // Read-only: it searches and prints; it never contacts anyone.
 import { dirname, join } from "node:path";
 import { liveRadarProviders } from "../radar/providers.ts";
+import { liveSecProviders } from "../radar/sec.ts";
 import { readTitle } from "../website.ts";
 import { liveXProviders } from "../x/providers.ts";
 import { openStores, runDaily, type DailyOptions } from "./pipeline.ts";
@@ -16,8 +17,8 @@ const number = (name: string, fallback: number, min: number, max: number) => {
   return n;
 };
 const skip = (value("--skip") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-const unknown = skip.find((s) => !["radar", "websites", "x"].includes(s));
-if (unknown) throw new Error(`--skip takes radar, websites and/or x, not "${unknown}"`);
+const unknown = skip.find((s) => !["radar", "filings", "websites", "x"].includes(s));
+if (unknown) throw new Error(`--skip takes radar, filings, websites and/or x, not "${unknown}"`);
 
 const options: DailyOptions = {
   fundedDays: number("--funded-days", 30, 1, 180),
@@ -31,7 +32,7 @@ const stores = openStores(dbPath);
 // --stored: show what is already collected, with no searches.
 const result = args.includes("--stored")
   ? { report: buildReport(stores, options), stages: [], failures: [] }
-  : await runDaily(stores, { radar: liveRadarProviders, x: liveXProviders, site: readTitle }, options);
+  : await runDaily(stores, { radar: liveRadarProviders, filings: liveSecProviders, x: liveXProviders, site: readTitle }, options);
 stores.close();
 
 const text = reportText(result.report);
