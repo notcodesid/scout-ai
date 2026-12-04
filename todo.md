@@ -26,7 +26,12 @@ Each step is finished and checked before the next begins.
       verified rounds with no failures. Rounds above about $150M are dropped whatever they are called.
       Limits: a run reads 30 stories (RADAR_MAX_ARTICLES), so a busy period needs more than one run; a few
       outlets refuse automated readers (Crunchbase News, FinSMEs, e27) and are not included.
-- [ ] **5. Founder funding announcements on X.**
+- [x] **5. Founder funding announcements on X** (`src/x/announce.ts`, part of `bun run daily`). No model: a post
+      is kept when a founder or the company's own account opens by stating its own round with a stage or a sum.
+      Live: 101 posts gave 8 announcements, all genuine on inspection, and 12 X accounts for those companies.
+      The first version kept 7 of which 2 were right; memories, quotations, advice, funds and investors are now
+      dropped. Limits: wording outside the patterns is missed (most real announcements in the sample still were),
+      and a company named only by its handle keeps the handle's spelling.
 - [ ] **6. Hiring on X around a founder watch list;** India filter removed, location recorded.
 - [ ] **7. Report and chat** with a region filter.
 - [ ] **8. Measure, document, PR.**

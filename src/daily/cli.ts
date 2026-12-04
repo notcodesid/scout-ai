@@ -1,4 +1,4 @@
-// Daily run: `bun run daily [--skip radar,filings,websites,x] [--stored] [--chat] [--funded-days 30] [--lead-hours 72] [--limit 20]`
+// Daily run: `bun run daily [--skip radar,filings,announcements,websites,x] [--stored] [--chat] [--funded-days 30] [--lead-hours 72] [--limit 20]`
 // Runs the funding agent and the hiring agent, then prints who got funded and who is hiring.
 // Read-only: it searches and prints; it never contacts anyone.
 import { dirname, join } from "node:path";
@@ -17,8 +17,8 @@ const number = (name: string, fallback: number, min: number, max: number) => {
   return n;
 };
 const skip = (value("--skip") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-const unknown = skip.find((s) => !["radar", "filings", "websites", "x"].includes(s));
-if (unknown) throw new Error(`--skip takes radar, filings, websites and/or x, not "${unknown}"`);
+const unknown = skip.find((s) => !["radar", "filings", "announcements", "websites", "x"].includes(s));
+if (unknown) throw new Error(`--skip takes radar, filings, announcements, websites and/or x, not "${unknown}"`);
 
 const options: DailyOptions = {
   fundedDays: number("--funded-days", 30, 1, 180),

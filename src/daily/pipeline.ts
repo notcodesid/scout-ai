@@ -3,6 +3,7 @@
 import { RadarStore, runRadar, type RadarProviders } from "../radar/radar.ts";
 import { runSec, type SecProviders } from "../radar/sec.ts";
 import { XAccountStore, fundedTargets } from "../x/accounts.ts";
+import { runAnnouncements } from "../x/announce.ts";
 import { XLeadStore, type XProviders } from "../x/leads.ts";
 import { runX } from "../x/run.ts";
 import { findWebsite, type ReadTitle } from "../website.ts";
@@ -25,11 +26,11 @@ export type DailyOptions = ReportOptions & {
   /** At most this many companies get a website lookup per run. */
   limit?: number;
   xPages?: number;
-  skip?: ("radar" | "filings" | "websites" | "x")[];
+  skip?: ("radar" | "filings" | "announcements" | "websites" | "x")[];
   log?: (line: string) => void;
 };
 
-export type StageNote = { stage: "radar" | "filings" | "websites" | "x"; ok: boolean; note: string };
+export type StageNote = { stage: "radar" | "filings" | "announcements" | "websites" | "x"; ok: boolean; note: string };
 export type DailyResult = { report: Report; stages: StageNote[]; failures: string[] };
 
 export async function runDaily(stores: Stores, providers: DailyProviders, options: DailyOptions = {}): Promise<DailyResult> {
@@ -60,6 +61,12 @@ export async function runDaily(stores: Stores, providers: DailyProviders, option
     const result = await runSec(providers.filings(), stores.radar, { days: options.filingDays ?? 3, now });
     failures.push(...result.failures.map((f) => `filings: ${f}`));
     return `${result.listed} US filings listed, ${result.read} read, ${result.kept.length} early rounds (${result.fresh.length} new)`;
+  });
+
+  await stage("announcements", async () => {
+    const result = await runAnnouncements(providers.x(), stores.radar, stores.accounts, { days: options.filingDays ?? 3, now });
+    failures.push(...result.failures.map((f) => `announcements: ${f}`));
+    return `${result.posts} posts read, ${result.kept.length} founder announcements (${result.fresh.length} new), ${result.accountsLearned} X accounts learned`;
   });
 
   // A company's website is how its X account is proven, so it is looked up once for each new company.

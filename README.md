@@ -12,7 +12,7 @@ collected. It only reads and reports: it never contacts a company for you.
 
 | Agent | Code | What it does | Needs |
 |---|---|---|---|
-| Funding | `src/radar/` | Reads funding news from startup outlets' RSS feeds worldwide and US SEC Form D filings. A news round is kept only when its quote is word for word in the article and names the company; a filing is structured and needs no model. | A model for the news (`OPENROUTER_API_KEY`); `SEC_CONTACT_EMAIL` for filings |
+| Funding | `src/radar/` | Reads funding news from startup outlets' RSS feeds worldwide and US SEC Form D filings. A news round is kept only when its quote is word for word in the article and names the company; a filing is structured and needs no model. Founders announcing their own round on X are read too. | A model for the news (`OPENROUTER_API_KEY`); `SEC_CONTACT_EMAIL` for filings |
 | Hiring | `src/x/` | Recent hiring posts on X from founders and teams, and the X accounts of funded companies. | `TWITTERAPI_KEY` |
 
 `src/daily/` runs both and builds the report; `src/index.ts` is the chat bot.
@@ -29,7 +29,7 @@ bun start               # the chat bot (iMessage, plus WhatsApp when its keys ar
 
 `bun run daily` flags:
 
-- `--skip radar,filings,websites,x` leave a stage out
+- `--skip radar,filings,announcements,websites,x` leave a stage out
 - `--stored` print what is already collected, with no searches
 - `--chat` also print the report as it would be texted
 - `--funded-days 30`, `--lead-hours 72` how far back the report looks
